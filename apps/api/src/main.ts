@@ -18,6 +18,8 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   // a long run sends every coin it picked up: allow bigger bodies than the 100 kb default
   app.useBodyParser('json', { limit: '2mb' });
+  // behind a cloud load balancer (Render): use the real client IP for rate limits
+  if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
   app.setGlobalPrefix('v1', { exclude: ['health'] });
   app.enableCors({ origin: (process.env.ADMIN_ORIGIN ?? 'http://localhost:5173').split(',') });
   // the admin panel (apps/admin, after `npm run build -w @dotboard/admin`) is served at /admin

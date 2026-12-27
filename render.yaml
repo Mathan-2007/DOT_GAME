@@ -1,0 +1,46 @@
+# Render Blueprint: Dot Board API + admin panel + Postgres.
+# Render dashboard -> New -> Blueprint -> pick this repo. Fill ADMIN_PHONES / ADMIN_LOGINS when asked
+# (they are secrets: never put them in this file).
+databases:
+  - name: dotboard-db
+    databaseName: dotboard
+    user: dotboard
+    plan: free            # free Postgres expires after 30 days; pick basic-256mb to keep data
+    region: singapore     # closest Render region to Tamil Nadu
+
+services:
+  - type: web
+    name: dotboard-api
+    runtime: node
+    plan: free            # free sleeps after 15 min idle (first open then waits ~50 s); starter never sleeps
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node apps/api/dist/main.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: UTC
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: dotboard-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: VOUCHER_SECRET
+        generateValue: true
+      - key: INTEGRITY_MODE
+        value: dev
+      # the APK is not in git: /download/DotBoard.apk redirects here (latest GitHub release asset)
+      - key: APK_URL
+        value: https://github.com/Mathan-2007/DOT_GAME/releases/latest/download/DotBoard.apk
+      - key: ADMIN_PHONES
+        sync: false
+      - key: ADMIN_LOGINS
+        sync: false

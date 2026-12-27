@@ -19,7 +19,7 @@ namespace DotBoard.EditorTools
             s.compressionFormat = AudioCompressionFormat.Vorbis;
             s.quality = music ? 0.5f : 0.7f;
             s.sampleRateSetting = AudioSampleRateSetting.OverrideSampleRate;
-            s.sampleRateOverride = 22050;
+            s.sampleRateOverride = 44100;
             s.preloadAudioData = !music;
             imp.defaultSampleSettings = s;
         }

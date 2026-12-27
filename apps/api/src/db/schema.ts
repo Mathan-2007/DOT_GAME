@@ -64,6 +64,7 @@ export const runs = pgTable('runs', {
   status: runStatusEnum('status').notNull().default('active'),
   rejectReason: text('reject_reason'),
   report: jsonb('report'),
+  practice: boolean('practice').notNull().default(false), // admin run: no life used, no rewards, not on boards
 }, (t) => [index('runs_user_day').on(t.userId, t.day)]);
 
 export const vouchers = pgTable('vouchers', {

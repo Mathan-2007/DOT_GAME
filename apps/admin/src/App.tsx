@@ -16,6 +16,16 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'settings', label: 'Settings', icon: '⚙️' },
 ];
 
+/** Opened from the Dot Board app (?inapp=1): show "Play game", which the app catches (dotboard://play). */
+const IN_APP = (() => {
+  try {
+    if (new URLSearchParams(location.search).has('inapp')) sessionStorage.setItem('dotboard_inapp', '1');
+    return sessionStorage.getItem('dotboard_inapp') === '1';
+  } catch {
+    return new URLSearchParams(location.search).has('inapp');
+  }
+})();
+
 /** Hash routes (#/counter, #/players/<id>) so the API only has to serve static files. */
 function readHash(): { tab: Tab; id: string | null } {
   const [, tab, id] = location.hash.split('/');
@@ -70,6 +80,11 @@ export function App() {
                 </button>
               ))}
             </nav>
+            {IN_APP && (
+              <a className="btn small-btn play-game" href="dotboard://play">
+                ▶ Play game
+              </a>
+            )}
             <div className="who muted small">{session.user.name}</div>
           </header>
           <main className="main">

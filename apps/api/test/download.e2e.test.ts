@@ -37,4 +37,17 @@ describe('/download', () => {
     expect(file.headers['content-type']).toBe('application/vnd.android.package-archive');
     expect(file.headers['content-disposition']).toContain('DotBoard.apk');
   });
+
+  it('redirects to APK_URL on a cloud server without the file', async () => {
+    process.env.APK_PATH = join(dir, 'missing.apk');
+    process.env.APK_URL = 'https://example.com/releases/latest/download/DotBoard.apk';
+    const cloud = express();
+    mountDownload(cloud, __dirname);
+    delete process.env.APK_URL;
+    process.env.APK_PATH = apk;
+    expect((await request(cloud).get('/download')).text).toContain('Download the app');
+    const file = await request(cloud).get('/download/DotBoard.apk');
+    expect(file.status).toBe(302);
+    expect(file.headers.location).toBe('https://example.com/releases/latest/download/DotBoard.apk');
+  });
 });

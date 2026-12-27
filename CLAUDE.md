@@ -16,7 +16,8 @@ play. Rare golden shawarmas = score. Coins = weekly ranking.
   the name (names with `@` are reserved for this). 12 h session; the app shows the panel in
   a full-screen WebView with "Back to game". `ADMIN_PASSWORD` = optional shared fallback.
   Admin API routes only accept that panel token (`adm` claim), never a game token.
-  Admins can play the game like customers with the same phone.
+  Admins play unlimited PRACTICE runs (runs.practice): no life used, still validated, but no
+  coins, no voucher, not on boards or shop stats. The panel (inside the app) has "Play game".
 - 3 lives per IST day. A life is spent when a run STARTS on the server.
 - Score = shawarmas collected in a run. Best of 3 runs counts for the day.
 - Difficulty rises smoothly every second (no levels, no banners). The run is endless (no
@@ -81,6 +82,7 @@ npm run db:generate -w @dotboard/api   # after editing apps/api/src/db/schema.ts
 3. DONE  Part 3 - Admin panel (React): phone search + Give, today's stats, players, config.
 4. NEXT  Part 4 - Production: Play Integrity, HTTPS deploy (Mumbai region), backups,
          Crashlytics, QR poster for the install page. (Done early: signed APK via
-         Dot Board > Build APK, /download page, staff login in the app.)
+         Dot Board > Build APK, /download page, staff login in the app, render.yaml
+         for a Render deploy with APK_URL -> GitHub release.)
 Known gap: the server checks pickups, not obstacle hits. Part 4 option: send the
 input log and replay collisions server-side.

@@ -23,11 +23,21 @@ export class GameService {
     private audit: AuditService,
   ) {}
 
-  /** Spends a life immediately. Closing the app does not give it back. */
+  private async isAdmin(userId: string) {
+    const [u] = await this.db.select({ role: users.role }).from(users).where(eq(users.id, userId));
+    return u?.role === 'admin';
+  }
+
+  /** Spends a life immediately. Closing the app does not give it back. Admins play practice runs: no life used. */
   async startRun(userId: string) {
     const now = this.clock.now();
     const day = istDay(now);
     const cfg = await this.config.current();
+    if (await this.isAdmin(userId)) {
+      const seed = randomInt(1, 2 ** 31 - 1);
+      const [run] = await this.db.insert(runs).values({ userId, day, seed, configVersion: cfg.version, startedAt: now, practice: true }).returning();
+      return { runId: run.id, seed, config: cfg, startedAt: run.startedAt, livesLeft: LIVES, practice: true };
+    }
     return this.db.transaction(async (tx) => {
       await tx.insert(dailyEntries).values({ userId, day }).onConflictDoNothing();
       const [entry] = await tx
@@ -53,6 +63,15 @@ export class GameService {
     const cfg = await this.config.get(run.configVersion);
     const wall = now.getTime() - run.startedAt.getTime();
     const verdict = validateRun(run.seed, report, wall, cfg);
+
+    if (run.practice) {
+      // admin practice: still checked, but no coins, no best score, no voucher, never on the boards
+      await this.db
+        .update(runs)
+        .set({ status: verdict.ok ? 'valid' : 'rejected', endedAt: now, durationMs: Math.round(report.durationMs), score: verdict.score, coins: 0, rejectReason: verdict.ok ? null : verdict.reasons.join(','), report: report as any })
+        .where(eq(runs.id, run.id));
+      return { status: verdict.ok ? 'valid' : 'rejected', score: verdict.score, coins: 0, reasons: verdict.ok ? undefined : verdict.reasons, bestToday: 0, livesLeft: LIVES, voucher: null, practice: true };
+    }
 
     const result = await this.db.transaction(async (tx) => {
       const [entry] = await tx
@@ -189,13 +208,15 @@ export class GameService {
     const [wc] = await this.db.select().from(weeklyCoins).where(and(eq(weeklyCoins.userId, userId), eq(weeklyCoins.week, week)));
     const ranks = await this.boards.myRanks(userId, day, week);
     const wallet = await this.vouchers.mine(userId);
+    const practice = user?.role === 'admin';
     return {
       user,
       day,
-      livesLeft: entry ? Math.max(0, LIVES - entry.livesUsed) : LIVES,
+      practice, // admins: unlimited practice runs
+      livesLeft: practice ? LIVES : entry ? Math.max(0, LIVES - entry.livesUsed) : LIVES,
       nextLivesAt: nextIstMidnight(now),
       bestToday: entry?.bestScore ?? 0,
-      locked: !!entry?.lockedAt,
+      locked: !practice && !!entry?.lockedAt,
       shawarmaRank: ranks.shawarma,
       coinsThisWeek: wc?.coins ?? 0,
       coinRank: ranks.coins,

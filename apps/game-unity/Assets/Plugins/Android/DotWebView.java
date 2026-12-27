@@ -9,11 +9,14 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import com.unity3d.player.UnityPlayer;
 
 /** Full-screen admin panel inside the app, with a "Back to game" bar. Called from C# (AdminPanel.cs). */
 public final class DotWebView {
@@ -21,7 +24,8 @@ public final class DotWebView {
 
     private DotWebView() {}
 
-    public static void open(final Activity activity, final String url, final String backLabel) {
+    /** The panel's "Play game" link (dotboard://play) closes the panel and tells Unity: unityObject.unityMethod("play"). */
+    public static void open(final Activity activity, final String url, final String backLabel, final String unityObject, final String unityMethod) {
         activity.runOnUiThread(new Runnable() {
             @Override public void run() {
                 close();
@@ -49,7 +53,19 @@ public final class DotWebView {
                 s.setDomStorageEnabled(true);
                 s.setMediaPlaybackRequiresUserGesture(true);
                 s.setAllowFileAccess(false);
-                web.setWebViewClient(new WebViewClient());     // keep links inside the panel
+                web.setWebViewClient(new WebViewClient() {     // keep links inside the panel
+                    private boolean handle(String u) {
+                        if (u == null || !u.startsWith("dotboard://")) return false;
+                        d.dismiss();
+                        if (u.startsWith("dotboard://play") && unityObject != null) UnityPlayer.UnitySendMessage(unityObject, unityMethod, "play");
+                        return true;
+                    }
+                    @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                        return handle(request.getUrl().toString());
+                    }
+                    @SuppressWarnings("deprecation")
+                    @Override public boolean shouldOverrideUrlLoading(WebView view, String u) { return handle(u); }
+                });
                 web.setWebChromeClient(new WebChromeClient()); // window.confirm / alert dialogs
                 root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 

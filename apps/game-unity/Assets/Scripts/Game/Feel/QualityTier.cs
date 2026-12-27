@@ -46,7 +46,7 @@ namespace DotBoard.Game.Feel
                 cam.farClipPlane = t == Tier.Low ? 160f : 220f;
             }
             if (sun != null) sun.shadows = LightShadows.None;  // blob shadows only (cheap)
-            if (track != null) track.lightsEvery = t == Tier.Low ? 2 : 1;
+            if (track != null) track.lightsEvery = t == Tier.Low ? 4 : 3;
         }
     }
 }

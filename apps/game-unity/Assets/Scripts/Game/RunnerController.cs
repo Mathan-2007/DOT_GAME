@@ -17,10 +17,6 @@ namespace DotBoard.Game
     {
         public RunnerInput input;
 
-        [Header("Near-miss slow motion (README step 10)")]
-        public float slowMoScale = 0.45f;
-        public float slowMoSeconds = 0.2f;
-
         public RunSession Session { get; private set; }
         public RunnerMotor Motor => Session?.Motor;
         public GameConfig Config => Session?.Config;
@@ -36,9 +32,17 @@ namespace DotBoard.Game
         /// <summary>The run ended (crash, time up, abort).</summary>
         public event Action<RunSession> RunEnded;
 
+        /// <summary>Asked when a player run crashes. Return true to hold the run (RunEnded is not raised)
+        /// until <see cref="Revive"/> or <see cref="EndHeldRun"/> is called. Used for admin revives.</summary>
+        public Func<RunSession, bool> OfferRevive;
+        /// <summary>A crash is waiting for the revive choice.</summary>
+        public event Action<RunSession> ReviveOffered;
+        /// <summary>The held crash was undone; the run carries on.</summary>
+        public event Action<RunSession> Revived;
+        public bool HoldingCrash { get; private set; }
+
         RunnerState prev, curr;
         readonly Autopilot autopilot = new Autopilot { Reaction = 0.02 };
-        float slowMoUntil = -1;
 
         void Awake()
         {
@@ -52,6 +56,7 @@ namespace DotBoard.Game
             CancelInvoke(nameof(BeginDemo)); // a queued demo restart must never replace a real run
             Session = new RunSession(seed, config ?? new GameConfig());
             Session.Begin();
+            HoldingCrash = false;
             Mode = mode;
             Paused = false;
             Time.timeScale = 1f;
@@ -68,6 +73,7 @@ namespace DotBoard.Game
         {
             CancelInvoke(nameof(BeginDemo));
             Session = new RunSession(7, new GameConfig()); // never begun: the motor stays at the start line
+            HoldingCrash = false;
             Mode = RunMode.Idle;
             Paused = false;
             Time.timeScale = 1f;
@@ -83,6 +89,25 @@ namespace DotBoard.Game
             Paused = paused;
             Time.timeScale = paused ? 0f : 1f;
             if (input != null) input.Clear();
+        }
+
+        /// <summary>Carry on from the crash spot.</summary>
+        public void Revive()
+        {
+            if (!HoldingCrash || Session == null) return;
+            HoldingCrash = false;
+            if (!Session.Revive()) { RunEnded?.Invoke(Session); return; }
+            if (input != null) input.Clear();
+            prev = curr = Session.Motor.State;
+            Revived?.Invoke(Session);
+        }
+
+        /// <summary>No revive: the held crash ends the run as normal.</summary>
+        public void EndHeldRun()
+        {
+            if (!HoldingCrash || Session == null) return;
+            HoldingCrash = false;
+            RunEnded?.Invoke(Session);
         }
 
         /// <summary>End the current run now (player quit). Still produces a report.</summary>
@@ -114,34 +139,25 @@ namespace DotBoard.Game
             for (int i = 0; i < events.Count; i++)
             {
                 var e = events[i];
-                if (e.Kind == RunEventKind.NearMiss && Mode == RunMode.Player) StartSlowMo();
                 RunEvent?.Invoke(e);
             }
             events.Clear();
             if (Session.Ended)
             {
-                EndSlowMo();
+                if (Mode == RunMode.Player && !HoldingCrash && OfferRevive != null && OfferRevive(Session))
+                {
+                    HoldingCrash = true;
+                    if (input != null) input.Clear();
+                    ReviveOffered?.Invoke(Session);
+                    return;
+                }
                 RunEnded?.Invoke(Session);
                 if (Mode == RunMode.Demo) Invoke(nameof(BeginDemo), 1.5f); // attract mode loops
             }
         }
 
-        void StartSlowMo()
-        {
-            if (Paused) return;
-            Time.timeScale = slowMoScale;
-            slowMoUntil = Time.unscaledTime + slowMoSeconds;
-        }
-
-        void EndSlowMo()
-        {
-            slowMoUntil = -1;
-            if (!Paused) Time.timeScale = 1f;
-        }
-
         void Update()
         {
-            if (slowMoUntil > 0 && Time.unscaledTime >= slowMoUntil) EndSlowMo();
             if (Session == null) return;
             float k = Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
             Apply(Session.Ended || Paused ? curr : RunnerState.Lerp(prev, curr, k));

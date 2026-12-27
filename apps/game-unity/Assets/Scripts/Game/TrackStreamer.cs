@@ -26,12 +26,13 @@ namespace DotBoard.Game
         public float shawarmaBob = 0.12f;
 
         [Tooltip("String lights across the street on every Nth chunk (Quality tier lowers this).")]
-        public int lightsEvery = 1;
+        public int lightsEvery = 3;
 
         public TrackWindow Window { get; private set; }
         public System.Action<Vector3, bool> PickedUp; // world position, isShawarma
 
         Pool lows, bars, trucks, coins, shawarmas;
+        PickupFx fx;
         readonly Transform[] chunkSlots = new Transform[TrackBudget.Chunks];
         readonly long[] chunkAt = new long[TrackBudget.Chunks];
 
@@ -39,6 +40,8 @@ namespace DotBoard.Game
         readonly GameObject[] rowObj = new GameObject[TrackBudget.Rows * 3];
         readonly int[] rowOwner = new int[TrackBudget.Rows];
         readonly GameObject[] coinObj = new GameObject[TrackBudget.Coins];
+        readonly PickupParts[] coinParts = new PickupParts[TrackBudget.Coins];
+        readonly PickupParts[] shawParts = new PickupParts[TrackBudget.Shawarmas];
         readonly int[] coinOwner = new int[TrackBudget.Coins];
         readonly GameObject[] shawObj = new GameObject[TrackBudget.Shawarmas];
         readonly int[] shawOwner = new int[TrackBudget.Shawarmas];
@@ -70,6 +73,7 @@ namespace DotBoard.Game
             trucks = new Pool("Truck", TrackBudget.Truck, transform, p => Make(truckPrefab, p) ?? StreetArt.Truck(p, cfg));
             coins = new Pool("Coin", TrackBudget.Coins, transform, p => Make(coinPrefab, p) ?? StreetArt.Coin(p));
             shawarmas = new Pool("Shawarma", TrackBudget.Shawarmas, transform, p => Make(shawarmaPrefab, p) ?? StreetArt.Shawarma(p));
+            fx = PickupFx.Create(transform);
             ResetRings();
         }
 
@@ -101,8 +105,8 @@ namespace DotBoard.Game
 
         void OnRunEvent(RunEvent e)
         {
-            if (e.Kind == RunEventKind.Coin) { var p = CoinPos(e.Index); HideCoin(e.Index); if (p.HasValue) PickedUp?.Invoke(p.Value, false); }
-            else if (e.Kind == RunEventKind.Shawarma) { var p = ShawPos(e.Index); HideShawarma(e.Index); if (p.HasValue) PickedUp?.Invoke(p.Value, true); }
+            if (e.Kind == RunEventKind.Coin) { var p = CoinPos(e.Index); HideCoin(e.Index); if (p.HasValue) { fx.Play(p.Value, false); PickedUp?.Invoke(p.Value, false); } }
+            else if (e.Kind == RunEventKind.Shawarma) { var p = ShawPos(e.Index); HideShawarma(e.Index); if (p.HasValue) { fx.Play(p.Value, true); PickedUp?.Invoke(p.Value, true); } }
         }
 
         Vector3? CoinPos(int i) { int s = i % TrackBudget.Coins; return coinOwner[s] == i ? coinObj[s].transform.position + Vector3.up : (Vector3?)null; }
@@ -144,15 +148,40 @@ namespace DotBoard.Game
             float dt = Time.deltaTime, t = Time.time;
             var coinSpin = Quaternion.Euler(0, coinSpinDegPerSec * dt, 0);
             for (int i = 0; i < coinObj.Length; i++)
-                if (coinObj[i] != null) coinObj[i].transform.localRotation *= coinSpin;
+            {
+                var c = coinObj[i];
+                if (c == null) continue;
+                var parts = coinParts[i];
+                if (parts == null) { c.transform.localRotation *= coinSpin; continue; }
+                parts.spin.localRotation *= coinSpin;
+                parts.spin.localPosition = new Vector3(0, parts.baseY + Mathf.Sin(t * 4f + i * 0.7f) * 0.06f, 0);
+                Twinkle(parts, t + i * 0.37f);
+            }
             for (int i = 0; i < shawObj.Length; i++)
             {
                 var s = shawObj[i];
                 if (s == null) continue;
-                var p = s.transform.position;
-                s.transform.SetPositionAndRotation(
-                    new Vector3(p.x, Mathf.Sin(t * 3f + i) * shawarmaBob, p.z),
-                    Quaternion.Euler(0, t * shawarmaSpinDegPerSec, 0));
+                var parts = shawParts[i];
+                if (parts == null)
+                {
+                    var p = s.transform.position;
+                    s.transform.SetPositionAndRotation(new Vector3(p.x, Mathf.Sin(t * 3f + i) * shawarmaBob, p.z), Quaternion.Euler(0, t * shawarmaSpinDegPerSec, 0));
+                    continue;
+                }
+                parts.spin.localPosition = new Vector3(0, parts.baseY + Mathf.Sin(t * 3f + i) * shawarmaBob, 0);
+                parts.spin.localRotation = Quaternion.Euler(0, t * shawarmaSpinDegPerSec, 0);
+                Twinkle(parts, t * 1.3f + i);
+            }
+        }
+
+        static void Twinkle(PickupParts parts, float t)
+        {
+            if (parts.sparkles == null) return;
+            for (int k = 0; k < parts.sparkles.Length; k++)
+            {
+                float w = Mathf.Sin(t * 5f + k * 2.1f);
+                float s = w > 0 ? w * w : 0; // on/off twinkle
+                parts.sparkles[k].localScale = Vector3.one * (0.05f + s * 0.55f);
             }
         }
 
@@ -202,7 +231,7 @@ namespace DotBoard.Game
             if (coinOwner[slot] != -1) { RingFull("Coin"); return; }
             var go = coins.Get();
             if (go == null) return;
-            coinOwner[slot] = c.i; coinObj[slot] = go;
+            coinOwner[slot] = c.i; coinObj[slot] = go; coinParts[slot] = go.GetComponent<PickupParts>();
             go.transform.SetPositionAndRotation(At(c.lane, c.z), Quaternion.identity);
         }
 
@@ -214,7 +243,7 @@ namespace DotBoard.Game
             if (shawOwner[slot] != -1) { RingFull("Shawarma"); return; }
             var go = shawarmas.Get();
             if (go == null) return;
-            shawOwner[slot] = s.i; shawObj[slot] = go;
+            shawOwner[slot] = s.i; shawObj[slot] = go; shawParts[slot] = go.GetComponent<PickupParts>();
             go.transform.SetPositionAndRotation(At(s.lane, s.z), Quaternion.identity);
         }
 

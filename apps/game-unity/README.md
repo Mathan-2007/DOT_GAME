@@ -72,7 +72,7 @@ Paste the step as your prompt; Claude reads CLAUDE.md first.
    play -> /runs/{id}/end -> show server score. Map error `code`s to friendly text.
 9. **Low-end pass.** Quality tiers by RAM, 30 fps lock on low tier, texture atlases,
    ASTC, static batching, profile on a 2 GB phone.
-10. **Polish.** Haptics, near-miss slow-mo 0.2 s, pickup "+1" pop, Tamil + English strings.
+10. **Polish.** Haptics on crash, pickup "+1" pop, "Close one!" text on near misses (no slow motion, no vibration).
 
 ## Hearts, not dots
 Lives are 3 hearts everywhere (home, run over). Full heart = orange with soft glow and a

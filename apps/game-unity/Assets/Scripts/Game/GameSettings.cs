@@ -57,15 +57,21 @@ namespace DotBoard.Game
         /// <summary>Finds the first server that answers. Returns false (keeping the old address) when none do.</summary>
         public async Awaitable<bool> Resolve()
         {
-            foreach (var url in Candidates())
-            {
-                if (!await Net.ApiClient.Healthy(url)) continue;
-                resolved = url;
-                PlayerPrefs.SetString(LastGoodKey, url);
-                PlayerPrefs.Save();
-                return true;
-            }
+            var all = Candidates();
+            foreach (var url in all)
+                if (await Net.ApiClient.Healthy(url)) return Keep(url);
+            // a sleeping cloud server (Render free plan) takes up to ~50 s to wake: wait longer for https ones
+            foreach (var url in all)
+                if (url.StartsWith("https://") && await Net.ApiClient.Healthy(url, 70)) return Keep(url);
             return false;
+        }
+
+        bool Keep(string url)
+        {
+            resolved = url;
+            PlayerPrefs.SetString(LastGoodKey, url);
+            PlayerPrefs.Save();
+            return true;
         }
 
         public void SetOverride(string url)

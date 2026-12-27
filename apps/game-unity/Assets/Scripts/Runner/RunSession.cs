@@ -57,6 +57,7 @@ namespace DotBoard.Runner
         readonly HashSet<int> nearMissRows = new HashSet<int>();
         int rowCursor, coinCursor, shawCursor;
         double prevZ;
+        double graceUntil = -1; // run seconds: obstacles cannot hit before this (after a revive)
 
         public RunSession(int seed, GameConfig config)
         {
@@ -126,6 +127,7 @@ namespace DotBoard.Runner
                     if (l == lane)
                     {
                         bool hit = o == Obstacle.Truck || (o == Obstacle.Low && !Motor.Airborne) || (o == Obstacle.Bar && !Motor.Rolling);
+                        if (hit && Motor.RunTime < graceUntil) continue; // revived: pass through
                         if (hit) { End(o == Obstacle.Low ? CrashKind.Low : o == Obstacle.Bar ? CrashKind.Bar : CrashKind.Truck, i); return; }
                         if (IsLateClear(o)) NearMiss(i, l, row.z);
                     }
@@ -193,6 +195,20 @@ namespace DotBoard.Runner
             CrashRow = row;
             Motor.Stop();
             Events.Add(new RunEvent { Kind = RunEventKind.Crash, Index = row, Lane = Motor.LaneAtX, Z = Motor.Z, Crash = kind });
+        }
+
+        /// <summary>Admin revive: undo the crash and carry on from the same spot, with a short
+        /// grace time so the obstacle that was hit cannot hit again. Run time did not move while
+        /// waiting, so pickups stay in step with the level (the server still validates the run).</summary>
+        public bool Revive(double graceSeconds = 1.5)
+        {
+            if (!Ended || Crash == CrashKind.None || Crash == CrashKind.TimeUp) return false;
+            Ended = false;
+            Crash = CrashKind.None;
+            CrashRow = -1;
+            graceUntil = Motor.RunTime + graceSeconds;
+            Motor.Resume();
+            return true;
         }
 
         /// <summary>Stop the run without a crash (app paused too long, player quit). Still reportable.</summary>

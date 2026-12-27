@@ -97,6 +97,8 @@ namespace DotBoard.Runner
 
         /// <summary>Freeze in place (crash, pause). Step() does nothing until Begin().</summary>
         public void Stop() { Running = false; }
+        /// <summary>Carry on after a crash (admin revive): same place, same speed, same run time.</summary>
+        public void Resume() { Running = true; }
 
         /// <summary>Apply one player action. Call before Step() for the step it belongs to.
         /// Returns false when the action did nothing (edge of the track, double jump, not running).</summary>

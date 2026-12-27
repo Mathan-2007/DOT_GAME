@@ -263,7 +263,7 @@ namespace DotBoard.Game.UI
             rankBtn.text = Loc.T("nav.rank");
             walletBtn.text = Loc.T("nav.wallet");
             hello.text = Loc.F("home.hi", d?.user?.name ?? "");
-            livesNote.text = d != null && d.livesLeft == 0 && !d.locked ? Loc.T("home.livesreset") : "";
+            livesNote.text = d != null && d.practice ? Loc.T("home.practice") : d != null && d.livesLeft == 0 && !d.locked ? Loc.T("home.livesreset") : "";
             if (d != null && d.locked)
             {
                 play.text = Loc.T("home.result");
@@ -285,8 +285,10 @@ namespace DotBoard.Game.UI
     {
         public event Action Pause;
         readonly Label shawarmas, coins, dist, save, toast, countdown;
-        readonly VisualElement popLayer;
+        readonly VisualElement popLayer, flash;
         int lastShaw = -1, lastCoins = -1;
+        float flashT = -1;
+        static Texture2D vignette;
         float toastUntil;
 
         public HudScreen()
@@ -306,11 +308,47 @@ namespace DotBoard.Game.UI
             Add(popLayer = Ui.Box());
             popLayer.pickingMode = PickingMode.Ignore;
             popLayer.style.position = Position.Absolute; popLayer.style.left = 0; popLayer.style.top = 0; popLayer.style.right = 0; popLayer.style.bottom = 0;
+            Add(flash = new VisualElement());
+            flash.pickingMode = PickingMode.Ignore;
+            flash.style.position = Position.Absolute; flash.style.left = 0; flash.style.top = 0; flash.style.right = 0; flash.style.bottom = 0;
+            flash.style.backgroundImage = new StyleBackground(Vignette());
+            flash.style.opacity = 0;
+            schedule.Execute(FadeFlash).Every(16);
             Add(toast = Ui.Text("", "toast"));
             toast.pickingMode = PickingMode.Ignore;
             Add(countdown = Ui.Text("", "countdown"));
             countdown.style.position = Position.Absolute; countdown.style.left = 0; countdown.style.right = 0; countdown.style.top = 660;
             countdown.pickingMode = PickingMode.Ignore;
+        }
+
+        /// <summary>Golden glow from the screen edges (shawarma caught).</summary>
+        public void Flash() { flashT = 0; flash.style.opacity = 1; }
+
+        void FadeFlash()
+        {
+            if (flashT < 0) return;
+            flashT += 0.016f / 0.45f;
+            if (flashT >= 1) { flashT = -1; flash.style.opacity = 0; return; }
+            flash.style.opacity = (1 - flashT) * (1 - flashT);
+        }
+
+        /// <summary>Transparent centre, warm gold edges.</summary>
+        static Texture2D Vignette()
+        {
+            if (vignette != null) return vignette;
+            const int w = 64, h = 128;
+            vignette = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "HudVignette" };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = Mathf.Abs((x + 0.5f) / w * 2 - 1), dy = Mathf.Abs((y + 0.5f) / h * 2 - 1);
+                    float e = Mathf.Clamp01((Mathf.Max(dx, dy) - 0.55f) / 0.45f);
+                    px[y * w + x] = new Color32(255, 196, 70, (byte)(e * e * 200));
+                }
+            vignette.SetPixels32(px);
+            vignette.Apply(false, false);
+            return vignette;
         }
 
         public void ResetRun() { lastShaw = lastCoins = -1; toast.text = ""; countdown.text = ""; popLayer.Clear(); Bind(0, 0, 0); }
@@ -401,14 +439,13 @@ namespace DotBoard.Game.UI
             spinner.Show(false);
             score.text = r.score.ToString();
             coins.text = Loc.F("over.coins", r.coins) + (r.coins < localCoins && r.status == "valid" ? " " + Loc.T("over.capped") : "");
-            best.text = Loc.F("over.best", r.bestToday, Price.Pay(r.bestToday));
+            best.text = r.practice ? Loc.T("over.practice") : Loc.F("over.best", r.bestToday, Price.Pay(r.bestToday));
             status.text = r.status == "valid" ? "" : Loc.T("over.rejected");
             for (int i = 0; i < 3; i++) if (hearts[i].Full != (i < r.livesLeft)) hearts[i].Full = i < r.livesLeft;
-            bool locked = r.voucher != null || r.livesLeft == 0;
-            again.text = Loc.F("over.again", r.livesLeft);
-            again.Show(r.livesLeft > 0 && r.voucher == null);
+            again.text = r.practice ? Loc.T("over.againpractice") : Loc.F("over.again", r.livesLeft);
+            again.Show(r.livesLeft > 0);
             result.text = Loc.T("home.result");
-            result.Show(locked);
+            result.Show(!r.practice && (r.voucher != null || r.livesLeft == 0));
             home.text = Loc.T("over.home");
             home.Show(true);
         }
@@ -662,6 +699,16 @@ namespace DotBoard.Game.UI
             onOk = yes; onCancel = no;
             this.Show(true);
         }
+
+        /// <summary>Two choices with custom labels; <see cref="SetText"/> can update the message (countdowns).</summary>
+        public void Ask(string message, string yesText, string noText, Action yes, Action no)
+        {
+            Prepare(message, false, yes, no);
+            ok.text = yesText; cancel.text = noText;
+            ok.Show(true); cancel.Show(true);
+        }
+
+        public void SetText(string message) => text.text = message;
 
         public void Hide() => this.Show(false);
     }

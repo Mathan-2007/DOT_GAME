@@ -185,4 +185,35 @@ public class RunSessionTests
         Assert.AreEqual(before.durationMs, after.durationMs);
         Assert.AreEqual(before.coins.Count, after.coins.Count);
     }
+
+    [Test]
+    public void Revive_carries_on_from_the_crash_spot_and_the_report_stays_valid([Values(1, 2, 3, 4)] int seed)
+    {
+        var s = Begin(seed);
+        RunUntilEnd(s);                                   // stands still: crashes into the first obstacle
+        int row = s.CrashRow;
+        double z = s.Motor.Z;
+        int t = s.Motor.RunTimeMs;
+        Assert.IsTrue(s.Revive());
+        Assert.IsFalse(s.Ended);
+        Assert.AreEqual(CrashKind.None, s.Crash);
+        Assert.AreEqual(t, s.Motor.RunTimeMs, "waiting for the choice does not move run time");
+        Assert.AreEqual(z, s.Motor.Z, 1e-9, "same spot");
+        for (int i = 0; i < 60 && !s.Ended; i++) { s.Step(); s.Events.Clear(); } // 1 s: passes the obstacle that was hit
+        Assert.IsFalse(s.Ended, "grace: the same obstacle cannot hit again");
+        Assert.Greater(s.Motor.Z, z + 5);
+        RunUntilEnd(s);                                   // later obstacles still count
+        Assert.IsTrue(s.Ended);
+        Assert.Greater(s.CrashRow, row);
+        AssertServerWouldAccept(s, s.BuildReport());
+    }
+
+    [Test]
+    public void Revive_does_nothing_unless_the_run_crashed()
+    {
+        var s = Begin(3);
+        Assert.IsFalse(s.Revive(), "still running");
+        s.Abort();
+        Assert.IsFalse(s.Revive(), "quit, not a crash");
+    }
 }

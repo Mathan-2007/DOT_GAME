@@ -33,6 +33,18 @@ box. App install page: **http://<PC IP>:3000/download** (serves `apps/game-unity
 (Vite on :5173, live reload).
 Open `apps/api/requests.http` and click **Send Request** to try the API.
 
+## Cloud server (Render)
+So the app works outside the shop Wi-Fi. `render.yaml` sets up the API, the admin panel and Postgres.
+1. render.com -> **New -> Blueprint** -> pick this GitHub repo -> **Apply**.
+2. When asked, fill `ADMIN_PHONES` and `ADMIN_LOGINS` (same values as your local `apps/api/.env`).
+3. When it is live you get a URL like `https://dotboard-api.onrender.com`:
+   panel at `/admin/`, install page at `/download`, health at `/health`.
+4. Build the APK with that URL first: `DOTBOARD_API_URLS="https://dotboard-api.onrender.com,http://<wifi-ip>:3000"`.
+5. Upload the APK as a GitHub release asset named `DotBoard.apk`; `/download` on Render links to the latest one.
+
+Free plan: the server sleeps after 15 min without players (the app then waits up to ~50 s on the
+first open) and the free database expires after 30 days. For the shop use Starter web + Basic DB.
+
 ## 3. Continue with Claude Code
 Open this folder in VS Code, open the Claude Code panel, and start with:
 > Read CLAUDE.md and apps/game-unity/README.md, then set up Part 2 step 1.

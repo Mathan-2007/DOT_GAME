@@ -53,8 +53,19 @@ namespace DotBoard.Game
             ui.Build(settings.ApiUrl, settings.AllowOverride);
             Wire();
             runner.RunEnded += OnRunEnded;
+            // admins (practice runs) can revive at the crash spot: 5 s to choose
+            runner.OfferRevive = s => run != null && run.practice && s.Crash != CrashKind.None && s.Crash != CrashKind.TimeUp;
+            runner.ReviveOffered += _ => AskRevive();
             runner.RunEvent += OnRunEvent;
-            if (track != null) track.PickedUp += (_, shawarma) => { if (runner.Mode == RunMode.Player) { if (shawarma) Haptics.Medium(); } };
+            if (track != null) track.PickedUp += (_, shawarma) =>
+            {
+                if (runner.Mode != RunMode.Player || !shawarma) return;
+                Haptics.Medium();
+                ui.Hud.Flash();                                      // golden screen glow
+                var rig = mainCamera != null ? mainCamera.GetComponentInParent<CameraRig>() : null;
+                if (rig == null) rig = FindAnyObjectByType<CameraRig>();
+                rig?.Kick();
+            };
             runner.ShowIdle();
             sound.SetMusic(true);
             Boot();
@@ -70,7 +81,7 @@ namespace DotBoard.Game
             ui.Home.ShowResult += () => ShowTodayResult();
             ui.Home.OpenWallet += () => OpenWallet();
             ui.Home.Nav += Navigate;
-            ui.Home.OpenAdmin += () => AdminPanel.Open(api.BaseUrl, null, Loc.T("admin.back"));
+            ui.Home.OpenAdmin += () => AdminPanel.Open(api.BaseUrl, null, Loc.T("admin.back"), name, nameof(OnPanelPlay));
             ui.Wallet.Nav += Navigate;
             ui.Rank.Nav += Navigate;
             ui.Rank.Load += shaw => LoadBoard(shaw);
@@ -128,13 +139,55 @@ namespace DotBoard.Game
             try
             {
                 string token = await api.AdminLogin(phone, staffId);
+                staffPhone = phone;
+                staffName = staffId.Split('@')[0].Trim();
                 ui.Login.Prefill(phone, TokenStore.Name);
                 ui.Login.SetError("");
-                AdminPanel.Open(api.BaseUrl, token, Loc.T("admin.back"));
+                AdminPanel.Open(api.BaseUrl, token, Loc.T("admin.back"), name, nameof(OnPanelPlay));
             }
             catch (ApiException e) { ui.Login.SetError(Loc.Error(e.Code)); }
             catch (Exception e) { Debug.LogException(e); ui.Login.SetError(Loc.Error("GENERIC")); }
             finally { ui.Login.SetBusy(false); }
+        }
+
+        string staffPhone, staffName;
+        int reviveAsk;
+
+        async void AskRevive()
+        {
+            int my = ++reviveAsk;
+            bool decided = false;
+            await WaitReal(0.5f); // let the crash read
+            if (my != reviveAsk || !runner.HoldingCrash) return;
+            ui.Overlay.Ask(Loc.F("revive.ask", 5), Loc.T("revive.yes"), Loc.T("revive.no"),
+                () => { decided = true; runner.Revive(); },
+                () => { decided = true; runner.EndHeldRun(); });
+            for (int left = 5; left > 0; left--)
+            {
+                ui.Overlay.SetText(Loc.F("revive.ask", left));
+                await WaitReal(1f);
+                if (decided || my != reviveAsk || !runner.HoldingCrash) return;
+            }
+            ui.Overlay.Hide();
+            runner.EndHeldRun(); // no choice in 5 s: the run ends
+        }
+
+        /// <summary>"Play game" in the admin panel (Android calls this by name). Admins play unlimited practice runs.</summary>
+        public async void OnPanelPlay(string _)
+        {
+            ui.Overlay.Loading();
+            try
+            {
+                // signed in to the panel only: make the game session for the same phone (links this device)
+                if (!string.IsNullOrEmpty(staffPhone) && (!api.HasSession || TokenStore.Phone != staffPhone))
+                {
+                    await api.Register(staffPhone, string.IsNullOrEmpty(staffName) ? "Admin" : staffName);
+                    Me.Phone = staffPhone;
+                }
+                await GoHomeAsync();
+            }
+            catch (ApiException e) { ui.Overlay.Hide(); ShowLogin(); ui.Login.SetError(Loc.Error(e.Code)); }
+            catch (Exception e) { Debug.LogException(e); ui.Overlay.Hide(); ShowLogin(); ui.Login.SetError(Loc.Error("GENERIC")); }
         }
 
         // ------------------------------------------------------------------ home / menus
@@ -255,7 +308,7 @@ namespace DotBoard.Game
             if (runner.Mode != RunMode.Player) return;
             switch (e.Kind)
             {
-                case RunEventKind.NearMiss: ui.Hud.Toast(Loc.T("hud.near")); Haptics.Light(); break;
+                case RunEventKind.NearMiss: ui.Hud.Toast(Loc.T("hud.near")); break; // no vibration, no slow motion (owner)
                 case RunEventKind.Crash: if (e.Crash != CrashKind.None) Haptics.Heavy(); break;
             }
         }

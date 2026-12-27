@@ -37,6 +37,7 @@ namespace DotBoard.Game.Net
         public string day;
         public int livesLeft;
         public DateTime nextLivesAt;
+        public bool practice;        // admin: unlimited practice runs
         public int bestToday;
         public bool locked;
         public int? shawarmaRank;
@@ -54,6 +55,7 @@ namespace DotBoard.Game.Net
         public GameConfig config;
         public DateTime startedAt;
         public int livesLeft;
+        public bool practice;        // admin: no life used, no rewards
     }
 
     [Serializable]
@@ -65,7 +67,8 @@ namespace DotBoard.Game.Net
         public List<string> reasons;
         public int bestToday;
         public int livesLeft;
-        public VoucherDto voucher;   // set when this run used the last life (day locked)
+        public VoucherDto voucher;   // today's score voucher (made after the first scoring run)
+        public bool practice;        // admin practice run
     }
 
     [Serializable] public class LockDto { public int bestToday; public VoucherDto voucher; }

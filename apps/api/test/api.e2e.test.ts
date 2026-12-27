@@ -317,13 +317,29 @@ describe('Dot Board API', () => {
       expect(stats.body.totalPlayers).toBeGreaterThanOrEqual(5);
     });
 
-    it('an admin plays the game like any customer', async () => {
-      const r = await play(adminGame, 60_000);
-      expect(r.end!.body.status).toBe('valid');
-      const lock = await http().post('/day/lock').set(auth(adminGame));
-      expect(lock.body.voucher.reward).toBe(`₹${lock.body.bestToday} off`);
+    it('admins play unlimited practice runs: no lives used, no rewards, not on the boards', async () => {
+      const before = (await http().get('/admin/stats/today').set(auth(panel))).body.runs;
+      for (let i = 0; i < 4; i++) {
+        const r = await play(adminGame, 60_000);
+        expect(r.start.status).toBe(201);
+        expect(r.start.body.practice).toBe(true);
+        expect(r.start.body.livesLeft).toBe(3);
+        expect(r.end!.body.status).toBe('valid');
+        expect(r.end!.body.score).toBeGreaterThan(0);
+        expect(r.end!.body.practice).toBe(true);
+        expect(r.end!.body.voucher).toBeNull();
+        expect(r.end!.body.livesLeft).toBe(3);
+      }
+      const today = (await http().get('/me/today').set(auth(adminGame))).body;
+      expect(today.practice).toBe(true);
+      expect(today.livesLeft).toBe(3);
+      expect(today.bestToday).toBe(0);
+      expect(today.coinsThisWeek).toBe(0);
+      expect(today.activeVouchers).toHaveLength(0);
       const board = await http().get('/leaderboard/shawarma').set(auth(adminGame));
-      expect(board.body.rows.some((x: any) => x.name.startsWith('Owner'))).toBe(true);
+      expect(board.body.rows.some((x: any) => x.name.startsWith('Owner'))).toBe(false);
+      // shop stats only count customer runs
+      expect((await http().get('/admin/stats/today').set(auth(panel))).body.runs).toBe(before);
     });
 
     it('player detail, name search, and no self-demotion', async () => {

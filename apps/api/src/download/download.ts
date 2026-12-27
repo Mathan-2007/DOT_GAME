@@ -1,13 +1,15 @@
 // GET /download        -> install page (logo, button, steps in English + Tamil)
 // GET /download/DotBoard.apk -> the signed APK (APK_PATH, default apps/game-unity/Builds/DotBoard.apk)
+//   or, on a cloud server without the file, a redirect to APK_URL (e.g. a GitHub release asset)
 import type { Express, Request, Response } from 'express';
 import { existsSync, statSync } from 'fs';
 import { join } from 'path';
 
 export function mountDownload(app: Express, root: string) {
   const apk = process.env.APK_PATH ?? join(root, '..', '..', 'game-unity', 'Builds', 'DotBoard.apk');
+  const apkUrl = process.env.APK_URL;
   app.get('/download/DotBoard.apk', (_req: Request, res: Response) => {
-    if (!existsSync(apk)) return res.status(404).json({ code: 'APK_NOT_BUILT' });
+    if (!existsSync(apk)) return apkUrl ? res.redirect(302, apkUrl) : res.status(404).json({ code: 'APK_NOT_BUILT' });
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
     res.setHeader('Cache-Control', 'no-cache');
     res.download(apk, 'DotBoard.apk');
@@ -16,11 +18,11 @@ export function mountDownload(app: Express, root: string) {
     const st = existsSync(apk) ? statSync(apk) : null;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
-    res.send(page(st ? { mb: st.size / 1048576, at: st.mtime } : null));
+    res.send(page(st ? { mb: st.size / 1048576, at: st.mtime } : null, !!apkUrl));
   });
 }
 
-function page(apk: { mb: number; at: Date } | null) {
+function page(apk: { mb: number; at: Date } | null, remote = false) {
   const ist = (o: Intl.DateTimeFormatOptions) => apk!.at.toLocaleString('en-IN', { ...o, timeZone: 'Asia/Kolkata' });
   // e.g. "Sun 27 Dec 2026, 10:44 PM"
   const when = apk
@@ -46,7 +48,7 @@ footer{text-align:center;font-size:13px;opacity:.7;margin:18px 0}
 <img class="banner" src="/admin/banner.jpg" alt="Dot Board: Shawarma, BBQ, Loaded fries, Juice, Ice cream">
 <div class="card">
   <div class="logo"><img src="/admin/logo-wrap.png" alt=""><div><h1>Dot Board</h1><p class="muted">Run, collect golden shawarmas, save up to ₹99.</p></div></div>
-  ${apk ? `<a class="btn" href="/download/DotBoard.apk" download>Download the app</a><p class="muted">Android · ${apk.mb.toFixed(0)} MB · updated ${when}</p>` : `<span class="btn off">Coming soon</span><p class="muted">Ask at the counter.</p>`}
+  ${!apk && remote ? `<a class="btn" href="/download/DotBoard.apk">Download the app</a><p class="muted">Android</p>` : apk ? `<a class="btn" href="/download/DotBoard.apk" download>Download the app</a><p class="muted">Android · ${apk.mb.toFixed(0)} MB · updated ${when}</p>` : `<span class="btn off">Coming soon</span><p class="muted">Ask at the counter.</p>`}
 </div>
 <div class="card">
   <h2 style="margin:0 0 4px;font-size:20px">How to install</h2>

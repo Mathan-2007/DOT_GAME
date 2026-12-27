@@ -39,7 +39,7 @@ namespace DotBoard.EditorTools
         const string PostFxPath = "Assets/Settings/PostFX.asset";
         const string UssPath = "Assets/Resources/UI/DotBoard.uss";
 
-        static readonly Color Sky = new Color32(0x1B, 0x26, 0x33, 0xFF); // night slate (brand)
+        static readonly Color Sky = new Color32(0x2C, 0x3D, 0x56, 0xFF); // early-evening blue: clean, not too dark
 
         [MenuItem("Dot Board/Build Game Scene", priority = 0)]
         public static void Build()
@@ -243,13 +243,13 @@ namespace DotBoard.EditorTools
             // fog in the sky colour hides where the street is generated.
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.34f, 0.40f, 0.55f);
-            RenderSettings.ambientEquatorColor = new Color(0.28f, 0.25f, 0.27f);
+            RenderSettings.ambientSkyColor = new Color(0.46f, 0.52f, 0.66f);
+            RenderSettings.ambientEquatorColor = new Color(0.38f, 0.35f, 0.36f);
             RenderSettings.ambientGroundColor = new Color(0.10f, 0.09f, 0.09f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = Sky;
-            RenderSettings.fogStartDistance = 60f;
+            RenderSettings.fogStartDistance = 55f;
             RenderSettings.fogEndDistance = 150f;
 
             var sunGo = new GameObject("Key Light");

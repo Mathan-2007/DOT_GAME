@@ -73,6 +73,7 @@ button { font: inherit; color: inherit; }
 .tab.on { background: var(--orange); color: white; }
 .tab-icon { font-size: 16px; }
 .who { white-space: nowrap; }
+.play-game { text-decoration: none; white-space: nowrap; margin-left: auto; }
 .main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 22px 24px 120px; display: flex; flex-direction: column; gap: 18px; }
 
 /* ------------------------------------------------------------ cards, buttons, inputs */

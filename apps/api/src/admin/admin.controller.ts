@@ -82,8 +82,8 @@ export class AdminController {
     return {
       day,
       players: await one(this.db.select({ n: count() }).from(dailyEntries).where(eq(dailyEntries.day, day))),
-      runs: await one(this.db.select({ n: count() }).from(runs).where(eq(runs.day, day))),
-      rejectedRuns: await one(this.db.select({ n: count() }).from(runs).where(and(eq(runs.day, day), eq(runs.status, 'rejected')))),
+      runs: await one(this.db.select({ n: count() }).from(runs).where(and(eq(runs.day, day), eq(runs.practice, false)))),
+      rejectedRuns: await one(this.db.select({ n: count() }).from(runs).where(and(eq(runs.day, day), eq(runs.status, 'rejected'), eq(runs.practice, false)))),
       vouchersIssued: await one(this.db.select({ n: count() }).from(vouchers).where(eq(vouchers.day, day))),
       vouchersRedeemed: await one(this.db.select({ n: count() }).from(vouchers).where(gte(vouchers.redeemedAt, istDayStart(day)))),
       vouchersActive: await one(
@@ -165,7 +165,7 @@ export class AdminController {
       })
       .from(runs)
       .innerJoin(users, eq(users.id, runs.userId))
-      .where(eq(runs.status, 'rejected'))
+      .where(and(eq(runs.status, 'rejected'), eq(runs.practice, false)))
       .orderBy(desc(runs.endedAt))
       .limit(50);
   }
@@ -186,10 +186,10 @@ export class AdminController {
              coalesce(avg(score), 0)::float as average,
              count(*) filter (where score > 53)::int as over53,
              coalesce(avg(least(score, ${REWARDS.price})), 0)::float as "avgOff"
-      from runs where status = 'valid' and ended_at >= ${since}`);
+      from runs where status = 'valid' and not practice and ended_at >= ${since}`);
     const buckets = await this.db.execute(sql`
       select least(score / 10, 6)::int as b, count(*)::int as n
-      from runs where status = 'valid' and ended_at >= ${since} group by 1 order by 1`);
+      from runs where status = 'valid' and not practice and ended_at >= ${since} group by 1 order by 1`);
     const row = res.rows[0] as any;
     const counts = Array(7).fill(0);
     for (const r of buckets.rows as any[]) counts[r.b] = r.n;

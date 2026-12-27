@@ -15,6 +15,10 @@ namespace DotBoard.Game
         [Range(0f, 1f)] public float followX = 0.6f;
         [Range(0f, 1f)] public float followY = 0.35f;
         public float fovMin = 60f, fovMax = 68f;
+        float kick; // short FOV punch on a shawarma catch
+
+        /// <summary>A quick zoom-out punch (shawarma caught).</summary>
+        public void Kick(float degrees = 3.5f) => kick = Mathf.Max(kick, degrees);
         public float shakeForce = 0.6f;
 
         [Header("Menu view (runner idle, facing the camera)")]
@@ -95,7 +99,8 @@ namespace DotBoard.Game
                 double v0 = c.speed.@base, v1 = c.speed.@base + c.speed.gain;
                 float k = Mathf.Clamp01((float)((runner.Motor.Speed - v0) / (v1 - v0)));
                 var lens = cam.Lens;
-                lens.FieldOfView = Mathf.Lerp(fovMin, fovMax, k);
+                kick = Mathf.MoveTowards(kick, 0, Time.deltaTime * 14f);
+                lens.FieldOfView = Mathf.Lerp(fovMin, fovMax, k) + kick;
                 cam.Lens = lens;
             }
         }

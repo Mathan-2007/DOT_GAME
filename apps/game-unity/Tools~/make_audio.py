@@ -1,209 +1,363 @@
 #!/usr/bin/env python3
-"""Synthesise the game's placeholder sound effects and music loop (original, no samples).
+"""Synthesise the game's sound effects and music loop (original, no samples, no copyrighted material).
 
-Writes 22.05 kHz mono 16-bit WAVs to Assets/Resources/Audio/. Unity converts them to
+Writes 44.1 kHz mono 16-bit WAVs to Assets/Resources/Audio/. Unity converts them to
 Ogg Vorbis on import (see Assets/Editor/AudioImportRules.cs). Deterministic: same output
 every run. Replace any file with a real recording of the same name at any time.
 
+Techniques: FM bells, plucked strings (Karplus-Strong), filtered noise with a state-variable
+filter, a convolution room reverb and a soft limiter, so the sounds feel full, not beepy.
+
+    pip install numpy
     python3 Tools~/make_audio.py
 """
-import math
 import os
-import random
 import struct
 import wave
 
-SR = 22050
+import numpy as np
+
+SR = 44100
 OUT = os.path.join(os.path.dirname(__file__), "..", "Assets", "Resources", "Audio")
-rng = random.Random(20261227)
+rng = np.random.default_rng(20261227)
 
 
-def silence(sec):
-    return [0.0] * int(sec * SR)
+# ------------------------------------------------------------------ building blocks
+def T(sec):
+    return np.arange(int(sec * SR)) / SR
 
 
-def env_adsr(n, a=0.005, d=0.05, s=0.6, r=0.1):
-    out = []
+def note(n):  # MIDI -> Hz
+    return 440.0 * 2 ** ((n - 69) / 12)
+
+
+def adsr(n, a=0.005, d=0.05, s=0.7, r=0.1):
     A, D, R = int(a * SR), int(d * SR), int(r * SR)
+    S = max(0, n - A - D - R)
+    e = np.concatenate([np.linspace(0, 1, A, endpoint=False), np.linspace(1, s, D, endpoint=False),
+                        np.full(S, s), np.linspace(s, 0, R)])
+    return np.pad(e, (0, max(0, n - len(e))))[:n]
+
+
+def expdec(sec, tau, attack=0.002):
+    t = T(sec)
+    return np.minimum(1, t / max(attack, 1e-6)) * np.exp(-t / tau)
+
+
+def sweep_phase(f0, f1, sec, curve=1.0):
+    t = T(sec)
+    f = f0 + (f1 - f0) * (t / sec) ** curve
+    return 2 * np.pi * np.cumsum(f) / SR
+
+
+def fm_bell(freq, sec, tau=0.4, ratio=3.5, index=2.2, bright=1.0):
+    t = T(sec)
+    mod_env = np.exp(-t / (tau * 0.35))
+    mod = index * bright * mod_env * np.sin(2 * np.pi * freq * ratio * t)
+    car = np.sin(2 * np.pi * freq * t + mod) + 0.25 * np.sin(2 * np.pi * freq * 2.0 * t)
+    return car * expdec(sec, tau, 0.001)
+
+
+def pluck(freq, sec, damp=0.996, bright=0.6):
+    """Karplus-Strong plucked string."""
+    n, p = int(sec * SR), max(2, int(SR / freq))
+    buf = rng.uniform(-1, 1, p)
+    buf = bright * buf + (1 - bright) * np.convolve(buf, [0.5, 0.5], "same")
+    out = np.empty(n)
     for i in range(n):
-        if i < A:
-            v = i / max(1, A)
-        elif i < A + D:
-            v = 1 - (1 - s) * (i - A) / max(1, D)
-        elif i < n - R:
-            v = s
-        else:
-            v = s * max(0.0, (n - i) / max(1, R))
-        out.append(v)
+        out[i] = buf[i % p]
+        buf[i % p] = damp * 0.5 * (buf[i % p] + buf[(i + 1) % p])
+    return out * adsr(n, 0.001, 0.02, 1.0, 0.03)
+
+
+def svf(x, cutoff, q=0.7, mode="lp"):
+    """State-variable filter; cutoff may be a number or an array (sweeps)."""
+    cut = np.broadcast_to(np.asarray(cutoff, float), x.shape)
+    f = 2 * np.sin(np.pi * np.clip(cut, 20, SR / 6) / SR)
+    damp = 1 / q
+    lp = bp = 0.0
+    out = np.empty_like(x)
+    for i in range(len(x)):
+        hp = x[i] - lp - damp * bp
+        bp += f[i] * hp
+        lp += f[i] * bp
+        out[i] = lp if mode == "lp" else bp if mode == "bp" else hp
     return out
 
 
-def tone(freq, sec, wave_kind="sine", decay=None, bend=0.0, harmonics=()):
-    n = int(sec * SR)
-    out, ph = [], 0.0
-    for i in range(n):
-        t = i / SR
-        f = freq * (1 + bend * t / sec)
-        ph += 2 * math.pi * f / SR
-        if wave_kind == "sine":
-            v = math.sin(ph)
-        elif wave_kind == "square":
-            v = 1.0 if math.sin(ph) >= 0 else -1.0
-            v *= 0.5
-        elif wave_kind == "tri":
-            v = 2 / math.pi * math.asin(math.sin(ph))
-        else:
-            v = math.sin(ph)
-        for k, amp in harmonics:
-            v += amp * math.sin(ph * k)
-        if decay:
-            v *= math.exp(-t / decay)
-        out.append(v)
-    return out
+def fft_band(x, lo=0.0, hi=SR / 2):
+    """Static band filter in the frequency domain (smooth edges). Fast for long music buffers."""
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    g = np.ones_like(f)
+    if lo > 0:
+        g *= 1 / (1 + (lo / np.maximum(f, 1)) ** 4)
+    if hi < SR / 2:
+        g *= 1 / (1 + (f / hi) ** 4)
+    return np.fft.irfft(X * g, len(x))
 
 
-def noise(sec, cutoff_from=4000, cutoff_to=4000):
-    n = int(sec * SR)
-    out, y = [], 0.0
-    for i in range(n):
-        c = cutoff_from + (cutoff_to - cutoff_from) * i / max(1, n)
-        a = 1 - math.exp(-2 * math.pi * c / SR)
-        y += a * (rng.uniform(-1, 1) - y)
-        out.append(y)
-    return out
+def noise(sec):
+    return rng.uniform(-1, 1, int(sec * SR))
 
 
-def mul(a, b):
-    return [x * y for x, y in zip(a, b)]
-
-
-def mix(*tracks):
-    n = max(len(t) for t in tracks)
-    out = [0.0] * n
-    for t in tracks:
-        for i, v in enumerate(t):
-            out[i] += v
-    return out
-
-
-def place(dst, src, at_sec, gain=1.0):
-    o = int(at_sec * SR)
+def place(dst, src, at, gain=1.0):
+    o = int(at * SR)
     if len(dst) < o + len(src):
-        dst.extend([0.0] * (o + len(src) - len(dst)))
-    for i, v in enumerate(src):
-        dst[o + i] += v * gain
+        dst = np.pad(dst, (0, o + len(src) - len(dst)))
+    dst[o:o + len(src)] += src * gain
     return dst
 
 
-def normalise(x, peak=0.89):
-    m = max(1e-9, max(abs(v) for v in x))
-    return [v * peak / m for v in x]
+_ir_cache = {}
 
 
-def fade_edges(x, ms=4):
-    n = int(ms / 1000 * SR)
-    for i in range(min(n, len(x))):
-        x[i] *= i / n
-        x[-1 - i] *= i / n
-    return x
+def reverb(x, size=1.2, wet=0.25, tone=6000):
+    """Convolution with a synthetic room: early reflections + filtered decaying noise tail."""
+    key = (size, tone)
+    if key not in _ir_cache:
+        n = int(size * SR)
+        ir = rng.normal(0, 1, n) * np.exp(-np.arange(n) / (SR * size / 6.9))
+        ir = fft_band(ir, 150, tone)
+        for d, g in ((0.011, 0.5), (0.019, 0.35), (0.027, 0.3), (0.041, 0.2)):
+            ir[int(d * SR)] += g * 8
+        ir[:int(0.006 * SR)] = 0
+        _ir_cache[key] = ir / np.sqrt(np.sum(ir ** 2))
+    ir = _ir_cache[key]
+    m = len(x) + len(ir) - 1
+    nfft = 1 << (m - 1).bit_length()
+    y = np.fft.irfft(np.fft.rfft(x, nfft) * np.fft.rfft(ir, nfft), nfft)[:m]
+    out = np.pad(x, (0, m - len(x))) + wet * y * (np.max(np.abs(x)) / max(1e-9, np.max(np.abs(y))))
+    # trim the silent end
+    keep = np.nonzero(np.abs(out) > 2e-3 * np.max(np.abs(out)))[0]
+    return out[:keep[-1] + 1] if len(keep) else out
 
 
-def write(name, x, loop=False):
+def limit(x, drive=1.4):
+    return np.tanh(x * drive) / np.tanh(drive)
+
+
+def write(name, x, loop=False, peak=0.85):
     os.makedirs(OUT, exist_ok=True)
-    x = normalise(x)
-    if not loop:
-        x = fade_edges(x)
+    x = np.asarray(x, float)
+    x = x - np.mean(x) if not loop else x
+    x = x * peak / max(1e-9, np.max(np.abs(x)))
+    if not loop:  # 3 ms fades so nothing clicks
+        k = int(0.003 * SR)
+        ramp = np.linspace(0, 1, k)
+        x[:k] *= ramp
+        x[-k:] *= ramp[::-1]
     path = os.path.join(OUT, name + ".wav")
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(SR)
-        w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, v)) * 32767)) for v in x))
+        w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
     print(f"{name:12s} {len(x) / SR:5.2f}s")
 
 
-def note(n):  # MIDI note -> Hz
-    return 440.0 * 2 ** ((n - 69) / 12)
+def sparkle(sec, count, lo=4000, hi=9000, tau=0.05):
+    out = np.zeros(int(sec * SR))
+    for k in range(count):
+        f = rng.uniform(lo, hi)
+        g = fm_bell(f, 0.12, tau, ratio=1.41, index=0.6) * rng.uniform(0.3, 1)
+        out = place(out, g, rng.uniform(0, sec * 0.8))
+    return out[:int(sec * SR)]
 
 
-def bell(freq, sec, decay=0.35):
-    return tone(freq, sec, harmonics=((2.0, 0.35), (3.01, 0.12)), decay=decay)
+# ------------------------------------------------------------------ effects
+# UI tap: soft rounded "tock" - short pitch-dropping sine plus a tiny click.
+t = T(0.06)
+tap = np.sin(sweep_phase(1400, 700, 0.06, 0.5)) * expdec(0.06, 0.012, 0.0005)
+tap += 0.15 * svf(noise(0.06), 5000, 0.8, "bp") * expdec(0.06, 0.003, 0.0002)
+write("tap", tap, peak=0.7)
 
+# Lane change: airy whoosh, band-passed noise sweeping up then down.
+sec = 0.24
+e = np.sin(np.pi * np.linspace(0, 1, int(sec * SR))) ** 1.5
+cut = 700 + 2600 * np.sin(np.pi * np.linspace(0, 1, int(sec * SR)))
+whoosh = svf(noise(sec), cut, 1.6, "bp") * e
+write("lane_whoosh", reverb(whoosh, 0.5, 0.12), peak=0.6)
 
-# ---------------------------------------------------------------- effects
-write("tap", tone(1800, 0.035, decay=0.008))
-write("lane_whoosh", mul(noise(0.18, 600, 3500), env_adsr(int(0.18 * SR), 0.03, 0.05, 0.7, 0.1)))
-write("jump", mul(tone(320, 0.17, "square", bend=1.3), env_adsr(int(0.17 * SR), 0.004, 0.06, 0.5, 0.08)))
-write("roll", mix(
-    mul(noise(0.26, 1800, 300), env_adsr(int(0.26 * SR), 0.01, 0.08, 0.6, 0.12)),
-    [v * 0.6 for v in tone(110, 0.26, decay=0.12, bend=-0.4)]))
-write("coin", place(bell(note(88), 0.10, 0.05), bell(note(93), 0.16, 0.08), 0.055, 0.9))
+# Jump: springy upward sweep with a little air under it.
+sec = 0.26
+jump = np.sin(sweep_phase(260, 780, sec, 0.6)) * adsr(int(sec * SR), 0.004, 0.08, 0.45, 0.12)
+jump += 0.35 * np.sin(2 * sweep_phase(260, 780, sec, 0.6)) * expdec(sec, 0.05)
+jump += 0.4 * svf(noise(sec), np.linspace(1500, 5000, int(sec * SR)), 1.2, "bp") * expdec(sec, 0.07, 0.01)
+write("jump", reverb(jump, 0.4, 0.1), peak=0.7)
 
-chime = []
-for k, n_ in enumerate([84, 88, 91, 96]):  # C6 E6 G6 C7
-    place(chime, bell(note(n_), 0.45, 0.22), k * 0.085, 0.8 + 0.05 * k)
-write("shawarma", chime)
+# Roll / slide: low cloth swoosh sweeping down plus a soft body thump.
+sec = 0.34
+roll = svf(noise(sec), np.linspace(2400, 300, int(sec * SR)), 1.0, "bp") * adsr(int(sec * SR), 0.02, 0.1, 0.6, 0.15)
+roll += 0.8 * np.sin(sweep_phase(120, 55, sec)) * expdec(sec, 0.06)
+write("roll", reverb(roll, 0.4, 0.1), peak=0.7)
 
-crash = mix(
-    mul(noise(0.55, 5000, 200), env_adsr(int(0.55 * SR), 0.002, 0.1, 0.5, 0.35)),
-    [v * 1.4 for v in tone(90, 0.5, decay=0.15, bend=-0.6)])
-write("crash", crash)
+# Coin: bright two-note bell "ting-ting" with shimmer.
+coin = fm_bell(note(88), 0.25, 0.08, ratio=3.0, index=1.4)
+coin = place(coin, fm_bell(note(95), 0.45, 0.16, ratio=3.0, index=1.6), 0.06, 1.0)
+coin = place(coin, sparkle(0.3, 3, 6000, 10000), 0.05, 0.25)
+write("coin", reverb(coin, 0.7, 0.18), peak=0.75)
 
-start = []
+# Golden shawarma: the reward sound - rising major arpeggio of bells, a warm chord bloom and sparkles.
+chime = np.zeros(int(1.4 * SR))
+for k, n_ in enumerate([79, 84, 88, 91, 96]):  # G5 C6 E6 G6 C7
+    chime = place(chime, fm_bell(note(n_), 0.9, 0.35, ratio=3.5, index=1.8 + 0.2 * k), k * 0.065, 0.75 + 0.06 * k)
+pad = np.zeros(int(1.2 * SR))
+for n_ in (60, 64, 67, 72):
+    tt = T(1.2)
+    saw = sum(np.sin(2 * np.pi * note(n_) * h * tt) / h for h in range(1, 7))
+    pad += saw * adsr(len(tt), 0.08, 0.2, 0.6, 0.6)
+chime = place(chime, fft_band(pad, 120, 2500), 0.2, 0.12)
+chime = place(chime, sparkle(1.0, 14, 5000, 11000, 0.06), 0.15, 0.35)
+write("shawarma", reverb(chime, 1.4, 0.3), peak=0.85)
+
+# Crash: heavy body thud, a metallic clank (inharmonic partials) and a debris noise burst.
+sec = 0.9
+crash = 1.6 * np.sin(sweep_phase(110, 38, sec, 0.5)) * expdec(sec, 0.12, 0.001)
+tt = T(sec)
+clank = sum(a * np.sin(2 * np.pi * f * tt) * np.exp(-tt / d)
+            for f, a, d in ((523, 0.5, 0.18), (1187, 0.35, 0.12), (1931, 0.25, 0.09), (2893, 0.2, 0.06)))
+crash += 0.55 * clank
+crash += 0.9 * svf(noise(sec), np.linspace(6000, 400, int(sec * SR)), 0.8, "lp") * expdec(sec, 0.1, 0.001)
+write("crash", limit(reverb(crash, 1.0, 0.25), 1.8), peak=0.9)
+
+# Run start: rising swoosh into a bright three-note "go!".
+start = svf(noise(0.5), np.linspace(400, 6000, int(0.5 * SR)) ** 1.0, 1.3, "bp") * adsr(int(0.5 * SR), 0.35, 0.05, 0.5, 0.1)
+start = start * 0.6
 for k, n_ in enumerate([72, 76, 79]):
-    place(start, mul(tone(note(n_), 0.14, "square"), env_adsr(int(0.14 * SR), 0.003, 0.04, 0.5, 0.06)), k * 0.09, 0.7)
-place(start, mul(noise(0.3, 800, 5000), env_adsr(int(0.3 * SR), 0.12, 0.05, 0.6, 0.1)), 0.18, 0.5)
-write("run_start", start)
+    start = place(start, pluck(note(n_), 0.35, 0.995, 0.8) + 0.4 * fm_bell(note(n_ + 12), 0.35, 0.12), 0.3 + k * 0.08, 0.7)
+write("run_start", reverb(start, 0.9, 0.2), peak=0.8)
 
-fan = []
-for k, n_ in enumerate([72, 76, 79, 84]):
-    place(fan, bell(note(n_), 0.9, 0.5), k * 0.11, 0.8)
-for n_ in [72, 76, 79, 84]:
-    place(fan, mul(tone(note(n_), 0.8, "tri"), env_adsr(int(0.8 * SR), 0.05, 0.1, 0.6, 0.4)), 0.45, 0.35)
-write("voucher_win", fan)
+# Voucher win: a short fanfare - brassy chord swell, a bell melody on top and a sparkle shower.
+sec = 2.0
+fan = np.zeros(int(sec * SR))
+for at, chord in ((0.0, (60, 64, 67)), (0.28, (62, 65, 69)), (0.56, (64, 67, 72, 76))):
+    ln = 0.3 if at < 0.5 else 1.3
+    tt = T(ln)
+    for n_ in chord:
+        vib = 1 + 0.004 * np.sin(2 * np.pi * 5.5 * tt) * np.minimum(1, tt / 0.3)
+        ph = 2 * np.pi * np.cumsum(note(n_) * vib) / SR
+        brass = sum(np.sin(ph * h) / h ** 1.2 for h in range(1, 9))
+        brass = svf(brass, 600 + 2600 * adsr(len(tt), 0.06, 0.2, 0.5, 0.3), 0.9, "lp")
+        fan = place(fan, brass * adsr(len(tt), 0.03, 0.1, 0.75, 0.25 if ln < 1 else 0.7), at, 0.35)
+for k, n_ in enumerate([84, 88, 91, 96]):
+    fan = place(fan, fm_bell(note(n_), 1.0, 0.4), 0.56 + k * 0.09, 0.45)
+fan = place(fan, sparkle(1.2, 22, 5000, 11000, 0.07), 0.55, 0.3)
+write("voucher_win", reverb(fan, 1.6, 0.3), peak=0.85)
 
-heart = []
-place(heart, mul(tone(600, 0.18, "square", bend=-0.3), env_adsr(int(0.18 * SR), 0.003, 0.05, 0.5, 0.08)), 0.0, 0.6)
-place(heart, mul(tone(420, 0.3, "square", bend=-0.4), env_adsr(int(0.3 * SR), 0.003, 0.08, 0.5, 0.15)), 0.16, 0.6)
-place(heart, mul(noise(0.08, 6000, 2000), env_adsr(int(0.08 * SR), 0.001, 0.02, 0.4, 0.04)), 0.16, 0.5)  # crack
-write("heart_lost", heart)
+# Life lost: two soft falling notes and a glassy crack.
+heart = np.zeros(int(0.8 * SR))
+for k, (f0, f1) in enumerate(((660, 600), (494, 420))):
+    sec = 0.32
+    tone = np.sin(sweep_phase(f0, f1, sec)) + 0.3 * np.sin(2 * sweep_phase(f0, f1, sec))
+    heart = place(heart, tone * adsr(int(sec * SR), 0.005, 0.08, 0.5, 0.18), k * 0.2, 0.6)
+tt = T(0.25)
+crack = sum(np.sin(2 * np.pi * f * tt) * np.exp(-tt / 0.04) for f in (2310, 3170, 4420, 5630))
+crack += 2 * svf(noise(0.25), 7000, 0.8, "hp") * np.exp(-tt / 0.015)
+heart = place(heart, crack, 0.2, 0.25)
+write("heart_lost", reverb(heart, 0.9, 0.2), peak=0.75)
 
-# ---------------------------------------------------------------- music loop
-# 112 BPM, 4 bars of 4/4, seamless loop. Kick + tabla-like tone drum + shaker + bass + lead.
-bpm = 112
+# ------------------------------------------------------------------ music loop
+# 116 BPM, 8 bars of 4/4 in A minor (Am - F - C - G), seamless loop.
+# Kick + snare + hats + tabla-like tone drum, ducked sub bass, warm pad, plucked lead.
+bpm = 116
 beat = 60 / bpm
-bars = 4
-loop_len = int(bars * 4 * beat * SR)
-music = [0.0] * loop_len
+bars = 8
+L = int(bars * 4 * beat * SR)
+drums = np.zeros(L)
+bass = np.zeros(L)
+pad = np.zeros(L)
+lead = np.zeros(L)
+
 
 def kick():
-    return [v * 1.1 for v in tone(110, 0.28, decay=0.07, bend=-0.65)]
+    sec = 0.35
+    k = np.sin(sweep_phase(150, 45, sec, 0.35)) * expdec(sec, 0.11, 0.001)
+    return k + 0.3 * svf(noise(sec), 3000, 0.8, "bp") * expdec(sec, 0.004, 0.0003)
+
+
+def snare():
+    sec = 0.25
+    body = np.sin(sweep_phase(240, 180, sec)) * expdec(sec, 0.05)
+    return 0.6 * body + 0.8 * svf(noise(sec), 4500, 0.7, "bp") * expdec(sec, 0.07, 0.001)
+
+
+def hat(open_=False):
+    sec = 0.2 if open_ else 0.06
+    return svf(noise(sec), 8500, 0.9, "hp") * expdec(sec, 0.06 if open_ else 0.012, 0.0005)
+
 
 def tabla(freq):
-    return mul(tone(freq, 0.22, decay=0.06, bend=-0.25, harmonics=((1.5, 0.3),)), env_adsr(int(0.22 * SR), 0.001, 0.03, 0.7, 0.1))
+    sec = 0.3
+    ph = sweep_phase(freq * 1.15, freq, sec, 0.3)
+    return (np.sin(ph) + 0.35 * np.sin(1.5 * ph) + 0.15 * np.sin(2.76 * ph)) * expdec(sec, 0.07, 0.001)
 
-def shaker():
-    return mul(noise(0.05, 8000, 8000), env_adsr(int(0.05 * SR), 0.002, 0.01, 0.4, 0.03))
 
-bass_line = [45, 45, 52, 50, 45, 45, 55, 52]  # A minor pentatonic-ish, one note per half bar
-lead = [69, 72, 74, 76, 74, 72, 69, 67, 69, 72, 76, 79, 76, 74, 72, 74]  # one per beat
-
+K, S, H, HO, TL, TH = kick(), snare(), hat(), hat(True), tabla(180), tabla(290)
 for b in range(bars * 4):
-    t = b * beat
-    place(music, kick(), t, 0.9 if b % 2 == 0 else 0.6)
-    place(music, tabla(330 if b % 4 in (1, 3) else 240), t + beat * 0.5, 0.45)
-    if b % 4 == 3:
-        place(music, tabla(410), t + beat * 0.75, 0.35)
-    for s in range(4):
-        place(music, shaker(), t + s * beat / 4, 0.18 if s % 2 else 0.1)
-    place(music, mul(tone(note(lead[b]), beat * 0.9, "tri"), env_adsr(int(beat * 0.9 * SR), 0.01, 0.1, 0.5, 0.2)), t, 0.25)
-for h in range(bars * 2):
-    n_ = bass_line[h % len(bass_line)]
-    place(music, mul(tone(note(n_), beat * 1.9, "square"), env_adsr(int(beat * 1.9 * SR), 0.005, 0.15, 0.6, 0.2)), h * beat * 2, 0.22)
+    t0 = b * beat
+    bar, inbar = divmod(b, 4)
+    drums = place(drums, K, t0, 1.0)
+    if inbar == 1 or inbar == 3:
+        drums = place(drums, S, t0, 0.55)
+    if inbar == 2 and bar % 2 == 1:
+        drums = place(drums, K, t0 + beat * 0.75, 0.6)
+    for s in range(2):
+        drums = place(drums, HO if (s == 1 and inbar == 3) else H, t0 + s * beat / 2, 0.22 if s else 0.14)
+    drums = place(drums, TL if inbar % 2 == 0 else TH, t0 + beat * 0.5, 0.28)
+    if bar % 4 == 3 and inbar == 3:  # small tabla fill every 4 bars
+        for k, f in enumerate((290, 250, 210, 180)):
+            drums = place(drums, tabla(f), t0 + k * beat / 4, 0.3)
 
-# wrap the tail that spilled past the loop end back to the start, so the loop is seamless
-tail = music[loop_len:]
-music = music[:loop_len]
-for i, v in enumerate(tail):
-    music[i % loop_len] += v
-write("music_loop", music, loop=True)
+chords = [(57, 60, 64), (53, 57, 60), (48, 52, 55), (55, 59, 62)]  # Am F C G
+roots = [45, 41, 36, 43]
+for bar in range(bars):
+    c, r = chords[bar % 4], roots[bar % 4]
+    t0 = bar * 4 * beat
+    # bass: root on 1 and the "and" of 2, octave on 4
+    for at, n_, ln in ((0, r, 1.4), (1.5, r, 0.9), (3, r + 12, 0.45), (3.5, r + 7, 0.45)):
+        tt = T(ln * beat)
+        ph = 2 * np.pi * note(n_) * tt
+        tone = np.sin(ph) + 0.4 * np.sin(2 * ph) + 0.15 * np.sin(3 * ph)
+        bass = place(bass, tone * adsr(len(tt), 0.004, 0.08, 0.7, 0.06), t0 + at * beat, 0.5)
+    # pad: detuned saws, low-passed
+    tt = T(4 * beat)
+    for n_ in c:
+        for det in (-0.08, 0.08):
+            f = note(n_ + 12) * 2 ** (det / 12)
+            saw = sum(np.sin(2 * np.pi * f * h * tt) / h for h in range(1, 8))
+            pad = place(pad, saw * adsr(len(tt), 0.25, 0.3, 0.8, 0.4), t0, 0.06)
+
+melody = [  # (beat offset, midi, beats) - 2-bar phrases over the progression
+    (0, 76, 0.5), (0.5, 79, 0.5), (1, 81, 1), (2.5, 79, 0.5), (3, 76, 1),
+    (4, 77, 0.5), (4.5, 76, 0.5), (5, 72, 1), (6, 74, 0.5), (6.5, 76, 1.5),
+    (8, 79, 0.5), (8.5, 76, 0.5), (9, 72, 1), (10.5, 74, 0.5), (11, 76, 1),
+    (12, 74, 0.5), (12.5, 71, 0.5), (13, 74, 1), (14, 79, 0.75), (14.75, 76, 1.25),
+]
+for rep in range(bars // 4):
+    for at, n_, ln in melody:
+        p = pluck(note(n_), ln * beat + 0.25, 0.997, 0.55) + 0.25 * fm_bell(note(n_), ln * beat + 0.25, 0.2, 2.0, 0.8)
+        lead = place(lead, p, rep * 16 * beat + at * beat, 0.32)
+
+# side-chain: bass and pad duck on every kick, for the pumping runner feel
+duck = np.ones(L)
+d = 1 - 0.55 * np.exp(-T(beat) / 0.09)
+for b in range(bars * 4):
+    o = int(b * beat * SR)
+    duck[o:o + len(d)] = d[:max(0, min(len(d), L - o))]
+
+
+def wrap(x):  # fold anything that spilled past the loop end back to the start (seamless loop)
+    out = x[:L].copy()
+    tail = x[L:]
+    out[:len(tail)] += tail
+    return out
+
+
+drums, bass, pad, lead = wrap(drums), wrap(bass), wrap(pad), wrap(lead)
+bass = fft_band(bass, 30, 900)
+pad = fft_band(pad, 150, 2200)
+lead_wet = wrap(reverb(lead, 1.3, 0.35))
+music = drums + bass * duck + pad * duck + lead_wet
+music = wrap(np.concatenate([music, np.zeros(0)]))
+write("music_loop", limit(music, 1.3), loop=True, peak=0.8)

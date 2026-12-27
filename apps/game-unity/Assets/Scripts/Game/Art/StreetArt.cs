@@ -33,6 +33,16 @@ namespace DotBoard.Game.Art
         /// <summary>Cylinder along Y; size.y = full height.</summary>
         public MeshKit Cylinder(Vector3 pos, Vector3 size, Material m, Vector3 euler = default) => Add(Cyl, pos, new Vector3(size.x, size.y / 2, size.z), m, euler);
         public MeshKit Ball(Vector3 pos, Vector3 size, Material m, Vector3 euler = default) => Add(Sphere, pos, size, m, euler);
+        /// <summary>Any mesh (ProcMesh shapes), placed like the others.</summary>
+        public MeshKit Shape(Mesh mesh, Vector3 pos, Vector3 size, Material m, Vector3 euler = default) => Add(mesh, pos, size, m, euler);
+        /// <summary>A flat "V" (down) or "^" (up) arrow facing -z, centred on pos.</summary>
+        public MeshKit Chevron(Vector3 pos, float size, bool up, Material m)
+        {
+            float a = up ? 45f : -45f, w = size * 0.62f, t = size * 0.17f, d = size * 0.22f;
+            Box(pos + new Vector3(-d, 0, 0), new Vector3(w, t, 0.03f), m, new Vector3(0, 0, a));
+            Box(pos + new Vector3(d, 0, 0), new Vector3(w, t, 0.03f), m, new Vector3(0, 0, -a));
+            return this;
+        }
 
         public GameObject Bake(string name, Transform parent, bool castShadows = false)
         {
@@ -62,106 +72,254 @@ namespace DotBoard.Game.Art
         }
     }
 
+    /// <summary>Procedural meshes the built-in primitives do not have (cached, built once).</summary>
+    public static class ProcMesh
+    {
+        static Mesh torus, frustum;
+
+        /// <summary>Ring in the XZ plane: major radius 0.5, tube radius 0.12 (scale it).</summary>
+        public static Mesh Torus => torus ? torus : torus = BuildTorus(0.5f, 0.12f, 28, 10);
+        /// <summary>Capped tube along Y, height 1 (-0.5..0.5): bottom radius 0.5, top radius 0.5 * 1.3.</summary>
+        public static Mesh Frustum => frustum ? frustum : frustum = BuildFrustum(0.5f, 0.65f, 1f, 22);
+
+        static Mesh BuildTorus(float R, float r, int su, int sv)
+        {
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var tri = new List<int>();
+            for (int i = 0; i <= su; i++)
+            {
+                float u = i / (float)su * Mathf.PI * 2;
+                var c = new Vector3(Mathf.Cos(u), 0, Mathf.Sin(u));
+                for (int j = 0; j <= sv; j++)
+                {
+                    float w = j / (float)sv * Mathf.PI * 2;
+                    var dir = c * Mathf.Cos(w) + Vector3.up * Mathf.Sin(w);
+                    v.Add(c * R + dir * r); n.Add(dir);
+                }
+            }
+            for (int i = 0; i < su; i++)
+                for (int j = 0; j < sv; j++)
+                {
+                    int a = i * (sv + 1) + j, b = a + sv + 1;
+                    tri.AddRange(new[] { a, a + 1, b, b, a + 1, b + 1 });
+                }
+            var m = new Mesh { name = "Torus" };
+            m.SetVertices(v); m.SetNormals(n); m.SetTriangles(tri, 0); m.RecalculateBounds();
+            return m;
+        }
+
+        static Mesh BuildFrustum(float rb, float rt, float h, int seg)
+        {
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var tri = new List<int>();
+            float y0 = -h / 2, y1 = h / 2, slope = (rb - rt) / h;
+            for (int i = 0; i <= seg; i++)
+            {
+                float u = i / (float)seg * Mathf.PI * 2;
+                var c = new Vector3(Mathf.Cos(u), 0, Mathf.Sin(u));
+                var nn = (c + Vector3.up * slope).normalized;
+                v.Add(c * rb + Vector3.up * y0); n.Add(nn);
+                v.Add(c * rt + Vector3.up * y1); n.Add(nn);
+            }
+            for (int i = 0; i < seg; i++) { int a = i * 2; tri.AddRange(new[] { a, a + 1, a + 2, a + 2, a + 1, a + 3 }); }
+            foreach (var (y, r, up) in new[] { (y0, rb, false), (y1, rt, true) })
+            {
+                int centre = v.Count;
+                v.Add(new Vector3(0, y, 0)); n.Add(up ? Vector3.up : Vector3.down);
+                for (int i = 0; i <= seg; i++)
+                {
+                    float u = i / (float)seg * Mathf.PI * 2;
+                    v.Add(new Vector3(Mathf.Cos(u) * r, y, Mathf.Sin(u) * r)); n.Add(up ? Vector3.up : Vector3.down);
+                }
+                for (int i = 0; i < seg; i++)
+                    tri.AddRange(up ? new[] { centre, centre + i + 2, centre + i + 1 } : new[] { centre, centre + i + 1, centre + i + 2 });
+            }
+            var m = new Mesh { name = "Frustum" };
+            m.SetVertices(v); m.SetNormals(n); m.SetTriangles(tri, 0); m.RecalculateBounds();
+            return m;
+        }
+    }
+
+    /// <summary>Parts the track streamer animates (no per-object Update: one loop moves them all).</summary>
+    public sealed class PickupParts : MonoBehaviour
+    {
+        public Transform spin;        // turns around Y (and bobs)
+        public Transform[] sparkles;  // twinkle
+        public float baseY;           // spin's resting height
+    }
+
     public static class StreetArt
     {
         static ArtPalette P => ArtPalette.Get();
 
-        // ------------------------------------------------------------------ obstacles
+        static Material Tint(Material sprite, Color c) => new Material(sprite) { color = c };
 
-        /// <summary>Waist-high striped barrier (0.9 m): jump over it.</summary>
+        static Transform Quad(Transform parent, string name, Vector3 pos, Vector3 scale, Material m, bool billboard = true)
+        {
+            var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.Destroy(q.GetComponent<Collider>());
+            q.name = name;
+            q.transform.SetParent(parent, false);
+            q.transform.localPosition = pos;
+            q.transform.localScale = scale;
+            var r = q.GetComponent<MeshRenderer>();
+            r.sharedMaterial = m;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            if (billboard) q.AddComponent<Billboard>();
+            return q.transform;
+        }
+
+        // ------------------------------------------------------------------ obstacles
+        // Each obstacle says what to do: low hurdle with UP arrows = jump; high banner with
+        // DOWN arrows and a lit gap under it = roll; truck = change lane.
+
+        /// <summary>Knee-high striped hurdle with glowing up arrows: jump over it.</summary>
         public static GameObject Low(Transform parent)
         {
             var k = new MeshKit();
-            foreach (float x in new[] { -0.85f, 0.85f })
+            foreach (float x in new[] { -0.88f, 0.88f })
             {
-                k.Box(new Vector3(x, 0.45f, 0.2f), new Vector3(0.12f, 0.9f, 0.12f), P.white);
-                k.Box(new Vector3(x, 0.03f, 0.2f), new Vector3(0.35f, 0.06f, 0.5f), P.slate); // feet
+                k.Box(new Vector3(x, 0.38f, 0.2f), new Vector3(0.14f, 0.76f, 0.14f), P.white);
+                k.Box(new Vector3(x, 0.04f, 0.2f), new Vector3(0.22f, 0.08f, 0.7f), P.slate);       // A-frame feet
+                k.Box(new Vector3(x, 0.2f, 0.42f), new Vector3(0.1f, 0.5f, 0.1f), P.slate, new Vector3(-35, 0, 0));
+                k.Ball(new Vector3(x, 0.8f, 0.2f), Vector3.one * 0.16f, P.signGlow);                  // warning lamps
             }
-            for (int i = 0; i < 5; i++) // striped board
-                k.Box(new Vector3(-0.76f + i * 0.38f, 0.66f, 0.2f), new Vector3(0.38f, 0.32f, 0.1f), i % 2 == 0 ? P.orange : P.white);
-            k.Box(new Vector3(0, 0.34f, 0.2f), new Vector3(1.8f, 0.1f, 0.08f), P.orange);
-            k.Ball(new Vector3(-0.7f, 0.9f, 0.2f), Vector3.one * 0.12f, P.signGlow); // warning lamps
-            k.Ball(new Vector3(0.7f, 0.9f, 0.2f), Vector3.one * 0.12f, P.signGlow);
-            return k.Bake("Low", parent);
+            for (int i = 0; i < 6; i++) // chunky diagonal-striped board
+                k.Box(new Vector3(-0.79f + i * 0.316f, 0.55f, 0.2f), new Vector3(0.316f, 0.36f, 0.12f), i % 2 == 0 ? P.kerbOrange : P.white);
+            k.Box(new Vector3(0, 0.73f, 0.2f), new Vector3(1.86f, 0.04f, 0.13f), P.slate);
+            k.Box(new Vector3(0, 0.37f, 0.2f), new Vector3(1.86f, 0.04f, 0.13f), P.slate);
+            // two up arrows hovering above: "jump"
+            k.Chevron(new Vector3(-0.42f, 1.15f, 0.2f), 0.42f, true, P.chevron);
+            k.Chevron(new Vector3(0.42f, 1.15f, 0.2f), 0.42f, true, P.chevron);
+            var g = k.Bake("Low", parent);
+            Quad(g.transform, "Glow", new Vector3(0, 0.55f, 0.12f), new Vector3(2.4f, 1.1f, 1), Tint(P.glowSoft, new Color(1f, 0.45f, 0.12f, 0.25f)));
+            return g;
         }
 
-        /// <summary>Overhead shop sign on two posts (bottom edge 1.2 m): roll under it.</summary>
+        /// <summary>High "DOT BOARD" banner on tall posts, open and lit underneath: roll under it.</summary>
         public static GameObject Bar(Transform parent)
         {
             var k = new MeshKit();
-            foreach (float x in new[] { -1.0f, 1.0f }) k.Box(new Vector3(x, 1.25f, 0.2f), new Vector3(0.12f, 2.5f, 0.12f), P.slate);
-            k.Box(new Vector3(0, 1.65f, 0.2f), new Vector3(2.1f, 0.9f, 0.14f), P.bagGold);
-            k.Box(new Vector3(0, 1.32f, 0.12f), new Vector3(2.0f, 0.14f, 0.02f), P.signGlow);
-            k.Cylinder(new Vector3(-0.62f, 1.72f, 0.11f), new Vector3(0.48f, 0.03f, 0.48f), P.orange, new Vector3(90, 0, 0)); // the orange dot
-            for (int i = 0; i < 3; i++) k.Box(new Vector3(0.05f + i * 0.32f, 1.78f, 0.12f), new Vector3(0.22f, 0.22f, 0.02f), P.white);
-            return k.Bake("Bar", parent);
+            foreach (float x in new[] { -1.02f, 1.02f })
+            {
+                k.Box(new Vector3(x, 1.5f, 0.2f), new Vector3(0.14f, 3.0f, 0.14f), P.slate);
+                for (int i = 0; i < 4; i++) k.Box(new Vector3(x, 0.2f + i * 0.28f, 0.2f), new Vector3(0.16f, 0.14f, 0.16f), i % 2 == 0 ? P.kerbOrange : P.white); // striped feet
+            }
+            k.Box(new Vector3(0, 1.9f, 0.2f), new Vector3(2.2f, 1.1f, 0.16f), P.slate);               // banner (bottom at 1.35 m)
+            k.Box(new Vector3(0, 1.9f, 0.11f), new Vector3(2.06f, 0.96f, 0.02f), P.bagGold);
+            k.Box(new Vector3(0, 1.36f, 0.12f), new Vector3(2.2f, 0.06f, 0.06f), P.signGlow);         // glowing bottom edge
+            k.Cylinder(new Vector3(-0.66f, 1.95f, 0.09f), new Vector3(0.46f, 0.03f, 0.46f), P.orange, new Vector3(90, 0, 0)); // the dot
+            for (int i = 0; i < 3; i++) k.Chevron(new Vector3(0.0f + i * 0.36f, 1.95f, 0.08f), 0.34f, false, P.chevron); // "roll" arrows
+            k.Box(new Vector3(0, 2.52f, 0.2f), new Vector3(2.3f, 0.12f, 0.2f), P.slate);
+            var g = k.Bake("Bar", parent);
+            // light spilling into the gap so it reads as "go under"
+            Quad(g.transform, "Gap", new Vector3(0, 0.62f, 0.25f), new Vector3(1.9f, 1.2f, 1), Tint(P.glowSoft, new Color(1f, 0.75f, 0.4f, 0.16f)));
+            return g;
         }
 
         /// <summary>Dot Board delivery truck, cab and headlights toward the runner: change lane.</summary>
         public static GameObject Truck(Transform parent, GameConfig cfg)
         {
-            float len = (float)cfg.density.truckLen, boxLen = len - 2.3f, boxZ = 2.3f + boxLen / 2;
+            float len = (float)cfg.density.truckLen, boxLen = len - 2.4f, boxZ = 2.4f + boxLen / 2;
             var k = new MeshKit();
-            k.Box(new Vector3(0, 1.15f, 1.15f), new Vector3(2.0f, 1.6f, 2.1f), P.orange);              // cab
-            k.Box(new Vector3(0, 2.05f, 1.35f), new Vector3(1.9f, 0.35f, 1.6f), P.orange);
-            k.Box(new Vector3(0, 1.5f, 0.07f), new Vector3(1.7f, 0.7f, 0.06f), P.glass);             // windscreen
-            k.Box(new Vector3(0, 0.55f, 0.05f), new Vector3(2.05f, 0.3f, 0.12f), P.slate);           // bumper
-            foreach (float x in new[] { -0.72f, 0.72f }) k.Box(new Vector3(x, 0.78f, 0.03f), new Vector3(0.36f, 0.2f, 0.06f), P.headlight);
-            k.Box(new Vector3(0, 1.7f, boxZ), new Vector3(2.15f, 2.6f, boxLen), P.white);            // cargo box
-            k.Box(new Vector3(0, 0.62f, boxZ), new Vector3(2.17f, 0.22f, boxLen - 0.1f), P.orange);  // stripe
+            k.Box(new Vector3(0, 1.1f, 1.2f), new Vector3(2.0f, 1.5f, 2.2f), P.orange);               // cab
+            k.Box(new Vector3(0, 2.0f, 1.45f), new Vector3(1.92f, 0.45f, 1.7f), P.orange, new Vector3(-8, 0, 0)); // sloped roof
+            k.Box(new Vector3(0, 2.32f, 1.6f), new Vector3(1.6f, 0.12f, 0.3f), P.signGlow);           // roof light bar
+            k.Box(new Vector3(0, 1.55f, 0.09f), new Vector3(1.76f, 0.72f, 0.05f), P.glass);           // windscreen
+            k.Box(new Vector3(0, 1.93f, 0.1f), new Vector3(1.84f, 0.06f, 0.06f), P.slate);            // frame
+            k.Box(new Vector3(0, 0.82f, 0.06f), new Vector3(1.1f, 0.42f, 0.06f), P.chrome);           // grille
+            for (int i = 0; i < 4; i++) k.Box(new Vector3(0, 0.66f + i * 0.1f, 0.03f), new Vector3(1.0f, 0.03f, 0.03f), P.slate);
+            k.Box(new Vector3(0, 0.42f, 0.05f), new Vector3(2.1f, 0.26f, 0.14f), P.slate);            // bumper
+            foreach (float x in new[] { -0.78f, 0.78f })
+            {
+                k.Box(new Vector3(x, 0.84f, 0.03f), new Vector3(0.32f, 0.22f, 0.06f), P.headlight);
+                k.Box(new Vector3(x * 1.32f, 1.6f, 0.4f), new Vector3(0.08f, 0.32f, 0.2f), P.slate);  // mirrors
+            }
+            k.Box(new Vector3(0, 1.75f, boxZ), new Vector3(2.16f, 2.7f, boxLen), P.white);            // cargo box
+            k.Box(new Vector3(0, 0.6f, boxZ), new Vector3(2.18f, 0.24f, boxLen - 0.1f), P.orange);    // stripe
+            k.Box(new Vector3(0, 3.12f, boxZ), new Vector3(2.0f, 0.06f, boxLen - 0.2f), P.kerbOrange);// roof trim
             foreach (float side in new[] { -1.09f, 1.09f })
             {
-                k.Cylinder(new Vector3(side, 1.9f, boxZ), new Vector3(1.4f, 0.04f, 1.4f), P.orange, new Vector3(0, 0, 90)); // logo dot
-                k.Box(new Vector3(side, 1.9f, boxZ + 1.4f), new Vector3(0.03f, 0.5f, 1.4f), P.slate);                     // "DOT BOARD" bar
+                k.Cylinder(new Vector3(side, 1.95f, boxZ - 0.6f), new Vector3(1.3f, 0.04f, 1.3f), P.orange, new Vector3(0, 0, 90));   // logo dot
+                k.Box(new Vector3(side, 1.95f, boxZ + 1.0f), new Vector3(0.03f, 0.5f, 1.6f), P.slate);                              // name panel
+                foreach (float z in new[] { 1.3f, boxZ - boxLen * 0.25f, boxZ + boxLen * 0.3f })
+                {
+                    k.Cylinder(new Vector3(side * 0.88f, 0.42f, z), new Vector3(0.86f, 0.34f, 0.86f), P.tire, new Vector3(0, 0, 90));
+                    k.Cylinder(new Vector3(side * 0.97f, 0.42f, z), new Vector3(0.42f, 0.04f, 0.42f), P.chrome, new Vector3(0, 0, 90)); // hub
+                }
             }
-            foreach (float z in new[] { 1.3f, boxZ - boxLen * 0.25f, boxZ + boxLen * 0.3f })
-                foreach (float x in new[] { -0.95f, 0.95f })
-                    k.Cylinder(new Vector3(x, 0.42f, z), new Vector3(0.84f, 0.32f, 0.84f), P.tire, new Vector3(0, 0, 90));
+            foreach (float x in new[] { -0.9f, 0.9f }) k.Box(new Vector3(x, 0.9f, len - 0.02f), new Vector3(0.22f, 0.3f, 0.05f), P.tailLight);
             return k.Bake("Truck", parent);
         }
 
         // ------------------------------------------------------------------ pickups
 
+        /// <summary>Thick gold coin: rounded rim, recessed face, orange Dot Board dot, twinkle.</summary>
         public static GameObject Coin(Transform parent)
         {
             var k = new MeshKit();
-            k.Cylinder(Vector3.zero, new Vector3(0.62f, 0.08f, 0.62f), P.coin, new Vector3(90, 0, 0));
-            k.Cylinder(new Vector3(0, 0, -0.045f), new Vector3(0.36f, 0.02f, 0.36f), P.bagGold, new Vector3(90, 0, 0));
-            var g = k.Bake("Coin", parent);
+            var face = new Vector3(90, 0, 0);
+            k.Cylinder(Vector3.zero, new Vector3(0.62f, 0.1f, 0.62f), P.coinFace, face);                     // body (recessed face)
+            k.Shape(ProcMesh.Torus, Vector3.zero, new Vector3(0.64f, 0.75f, 0.64f), P.coin, face);            // rounded rim, stands proud
+            foreach (float z in new[] { -0.052f, 0.052f })
+            {
+                k.Cylinder(new Vector3(0, 0, z), new Vector3(0.3f, 0.012f, 0.3f), P.coin, face);              // raised medallion
+                k.Cylinder(new Vector3(0, 0, z * 1.18f), new Vector3(0.17f, 0.012f, 0.17f), P.kerbOrange, face); // orange dot
+            }
+            var body = k.Bake("Coin", parent);
             var root = new GameObject("Coin");
             root.transform.SetParent(parent, false);
-            g.transform.SetParent(root.transform, false);
-            g.transform.localPosition = new Vector3(0, 1.0f, 0); // spin pivot at coin centre
+            var spin = new GameObject("Spin").transform;
+            spin.SetParent(root.transform, false);
+            spin.localPosition = new Vector3(0, 1.0f, 0);
+            body.transform.SetParent(spin, false);
+            var sp = Quad(root.transform, "Sparkle", new Vector3(0.2f, 1.22f, -0.1f), Vector3.one * 0.45f, Tint(P.sparkle, new Color(1f, 0.95f, 0.75f, 0.9f)));
+            var parts = root.AddComponent<PickupParts>();
+            parts.spin = spin; parts.baseY = 1.0f; parts.sparkles = new[] { sp };
             return root;
         }
 
-        /// <summary>Golden shawarma wrap with orange glow and rising steam.</summary>
+        /// <summary>The golden shawarma: grilled wrap in a Dot Board paper sleeve, filling on top,
+        /// a warm halo, a light beam and a glowing ring on the road so it is seen from far away.</summary>
         public static GameObject Shawarma(Transform parent)
         {
+            // a tall rolled wrap (not a cup): tortilla roll with a rounded lip, filling peeking out,
+            // Dot Board paper sleeve on the lower half
             var k = new MeshKit();
-            k.Cylinder(new Vector3(0, 0, 0), new Vector3(0.36f, 0.7f, 0.36f), P.shawarma);           // the roll
-            k.Ball(new Vector3(0, 0.36f, 0), new Vector3(0.36f, 0.22f, 0.36f), P.shawarma);          // filled top
-            k.Cylinder(new Vector3(0, -0.12f, 0), new Vector3(0.4f, 0.4f, 0.4f), P.paper);           // paper wrap
-            for (int i = 0; i < 3; i++)
-                k.Box(new Vector3(0, 0.05f + i * 0.13f, 0), new Vector3(0.375f, 0.025f, 0.375f), P.bagGold, new Vector3(0, i * 30, 0)); // line-art bands
+            k.Cylinder(new Vector3(0, 0.02f, 0), new Vector3(0.36f, 0.86f, 0.36f), P.tortilla);              // roll
+            k.Shape(ProcMesh.Torus, new Vector3(0, 0.45f, 0), new Vector3(0.36f, 0.5f, 0.36f), P.tortilla);  // rounded top lip
+            k.Box(new Vector3(0.0f, 0.18f, -0.17f), new Vector3(0.05f, 0.5f, 0.02f), P.grill, new Vector3(0, 0, 25)); // wrap fold line
+            k.Ball(new Vector3(0, 0.5f, 0), new Vector3(0.3f, 0.22f, 0.3f), P.chicken);                      // filling
+            for (int i = 0; i < 6; i++)
+            {
+                float a = i * 60f * Mathf.Deg2Rad;
+                k.Ball(new Vector3(Mathf.Cos(a) * 0.12f, 0.58f, Mathf.Sin(a) * 0.12f), new Vector3(0.13f, 0.14f, 0.13f), i % 2 == 0 ? P.lettuce : P.tomato);
+            }
+            k.Ball(new Vector3(0.02f, 0.66f, 0), new Vector3(0.14f, 0.05f, 0.14f), P.sauce);                  // garlic sauce
+            k.Cylinder(new Vector3(0, -0.2f, 0), new Vector3(0.39f, 0.5f, 0.39f), P.paper);                  // paper sleeve
+            k.Cylinder(new Vector3(0, 0.03f, 0), new Vector3(0.4f, 0.06f, 0.4f), P.kerbOrange);              // sleeve band
+            k.Cylinder(new Vector3(0, -0.22f, -0.19f), new Vector3(0.14f, 0.02f, 0.14f), P.orange, new Vector3(90, 0, 0)); // logo dots
+            k.Cylinder(new Vector3(0, -0.22f, 0.19f), new Vector3(0.14f, 0.02f, 0.14f), P.orange, new Vector3(90, 0, 0));
             var wrap = k.Bake("Wrap", parent);
+
             var root = new GameObject("Shawarma");
             root.transform.SetParent(parent, false);
-            wrap.transform.SetParent(root.transform, false);
-            wrap.transform.localPosition = new Vector3(0, 1.25f, 0);
-            wrap.transform.localEulerAngles = new Vector3(0, 0, 18);
+            var spin = new GameObject("Spin").transform;
+            spin.SetParent(root.transform, false);
+            spin.localPosition = new Vector3(0, 1.25f, 0);
+            wrap.transform.SetParent(spin, false);
+            wrap.transform.localEulerAngles = new Vector3(0, 0, 16);
+            wrap.transform.localScale = Vector3.one * 1.25f;
 
-            var glow = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            Object.Destroy(glow.GetComponent<Collider>());
-            glow.name = "Glow";
-            glow.transform.SetParent(root.transform, false);
-            glow.transform.localPosition = new Vector3(0, 1.25f, 0.05f);
-            glow.transform.localScale = Vector3.one * 1.6f;
-            var gm = new Material(P.steam) { color = new Color(1f, 0.55f, 0.15f, 0.55f) };
-            glow.GetComponent<MeshRenderer>().sharedMaterial = gm;
-            glow.AddComponent<Billboard>();
-
-            Steam(root.transform, new Vector3(0, 1.75f, 0));
+            Quad(root.transform, "Halo", new Vector3(0, 1.3f, 0.05f), Vector3.one * 2.1f, Tint(P.glowSoft, new Color(1f, 0.62f, 0.18f, 0.55f)));
+            Quad(root.transform, "Beam", new Vector3(0, 2.6f, 0.1f), new Vector3(0.7f, 5.2f, 1), Tint(P.glowSoft, new Color(1f, 0.8f, 0.35f, 0.22f)));
+            var ring = new MeshKit();
+            ring.Shape(ProcMesh.Torus, new Vector3(0, 0.06f, 0), new Vector3(1.3f, 0.25f, 1.3f), P.chevron);
+            ring.Bake("Ring", root.transform);
+            var s1 = Quad(root.transform, "Sparkle1", new Vector3(0.35f, 1.7f, -0.1f), Vector3.one * 0.5f, Tint(P.sparkle, new Color(1f, 0.9f, 0.6f, 1f)));
+            var s2 = Quad(root.transform, "Sparkle2", new Vector3(-0.4f, 1.0f, -0.1f), Vector3.one * 0.38f, Tint(P.sparkle, new Color(1f, 0.9f, 0.6f, 1f)));
+            Steam(root.transform, new Vector3(0, 1.95f, 0));
+            var parts = root.AddComponent<PickupParts>();
+            parts.spin = spin; parts.baseY = 1.25f; parts.sparkles = new[] { s1, s2 };
             return root;
         }
 
@@ -195,18 +353,28 @@ namespace DotBoard.Game.Art
         }
 
         // ------------------------------------------------------------------ street chunk
+        // Subway Surfers trick: the play lanes are the brightest, warmest thing on screen; the
+        // sides are dark and cool and fade into fog. Paver seams across the lanes sell the speed.
 
         /// <summary>One 10 m piece of the food street. variant picks the roadside dressing.</summary>
         public static GameObject Chunk(Transform parent, float length, int variant, bool lightsAcross)
         {
             var k = new MeshKit();
             float L = length, mid = L / 2;
-            k.Box(new Vector3(0, -0.05f, mid), new Vector3(7.2f, 0.1f, L), P.road);
-            foreach (float x in new[] { -1.1f, 1.1f }) k.Box(new Vector3(x, 0.006f, L * 0.25f), new Vector3(0.09f, 0.012f, L * 0.45f), P.laneGold);
+            k.Box(new Vector3(0, -0.06f, mid), new Vector3(7.2f, 0.1f, L), P.gutter);                          // dark base
+            foreach (float lx in new[] { -2.2f, 0f, 2.2f })
+            {
+                k.Box(new Vector3(lx, -0.005f, mid), new Vector3(1.76f, 0.03f, L), P.laneBed);               // bright lane bed, raised a touch
+                for (int i = 0; i < 4; i++)                                                                    // paver seams (speed lines)
+                    k.Box(new Vector3(lx, 0.012f, 1.25f + i * 2.5f), new Vector3(1.74f, 0.006f, 0.06f), P.seam);
+            }
+            foreach (float x in new[] { -1.1f, 1.1f })                                                         // dashed lane dividers
+                for (int i = 0; i < 3; i++) k.Box(new Vector3(x, 0.0f, 0.9f + i * 3.33f), new Vector3(0.08f, 0.012f, 1.4f), P.laneDash);
             foreach (float s in new[] { -1f, 1f })
             {
-                k.Box(new Vector3(s * 3.72f, 0.1f, mid), new Vector3(0.24f, 0.22f, L), variant % 2 == 0 ? P.kerbWhite : P.laneGold);
-                k.Box(new Vector3(s * 5.0f, 0.1f, mid), new Vector3(2.3f, 0.2f, L), P.sidewalk);
+                for (int i = 0; i < 5; i++)                                                                    // orange/white kerb blocks
+                    k.Box(new Vector3(s * 3.45f, 0.12f, 1f + i * 2f), new Vector3(0.4f, 0.26f, 2f), (i + variant) % 2 == 0 ? P.kerbOrange : P.white);
+                k.Box(new Vector3(s * 4.95f, 0.1f, mid), new Vector3(2.6f, 0.2f, L), P.sidewalk);
                 Roadside(k, s, L, (variant + (s > 0 ? 1 : 0)) % 4);
                 Buildings(k, s, L, variant);
             }
@@ -267,8 +435,8 @@ namespace DotBoard.Game.Art
             float prevX = 0, prevY = 0;
             for (int i = 0; i < bulbs; i++)
             {
-                float t = i / (float)(bulbs - 1), x = Mathf.Lerp(-6.4f, 6.4f, t), y = 6.5f - 0.7f * (1 - (2 * t - 1) * (2 * t - 1)); // sags to 5.8 m: above the camera
-                k.Ball(new Vector3(x, y - 0.12f, z), Vector3.one * 0.16f, P.bulbGlow);
+                float t = i / (float)(bulbs - 1), x = Mathf.Lerp(-6.4f, 6.4f, t), y = 7.6f - 0.6f * (1 - (2 * t - 1) * (2 * t - 1)); // sags to 7 m: well above the camera
+                k.Ball(new Vector3(x, y - 0.08f, z), Vector3.one * 0.1f, P.bulbGlow);
                 if (i > 0)
                 {
                     var a = new Vector3(prevX, prevY, z); var b = new Vector3(x, y, z);
@@ -276,7 +444,7 @@ namespace DotBoard.Game.Art
                 }
                 prevX = x; prevY = y;
             }
-            foreach (float s in new[] { -1f, 1f }) k.Cylinder(new Vector3(s * 6.4f, 3.3f, z), new Vector3(0.1f, 6.6f, 0.1f), P.slate);
+            foreach (float s in new[] { -1f, 1f }) k.Cylinder(new Vector3(s * 6.4f, 3.8f, z), new Vector3(0.1f, 7.6f, 0.1f), P.slate);
         }
     }
 

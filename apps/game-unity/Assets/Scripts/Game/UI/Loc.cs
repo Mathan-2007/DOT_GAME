@@ -51,6 +51,12 @@ namespace DotBoard.Game.UI
             // ---- home
             ["home.hi"] = ("Hi, {0}", "வணக்கம், {0}"),
             ["home.lives"] = ("Lives today", "இன்றைய உயிர்கள்"),
+            ["revive.ask"] = ("Revive? {0}", "மீண்டும் தொடரவா? {0}"),
+            ["revive.yes"] = ("Revive", "தொடர்"),
+            ["revive.no"] = ("End run", "முடி"),
+            ["home.practice"] = ("Admin: unlimited practice runs", "நிர்வாகி: வரம்பற்ற பயிற்சி"),
+            ["over.practice"] = ("Practice run · no rewards for admins", "பயிற்சி ஓட்டம்"),
+            ["over.againpractice"] = ("Play again", "மீண்டும் விளையாடு"),
             ["home.livesreset"] = ("New lives at midnight", "நள்ளிரவில் புதிய உயிர்கள்"),
             ["home.best"] = ("Today's best", "இன்றைய சிறந்தது"),
             ["home.srank"] = ("Shawarma rank", "ஷவர்மா தரம்"),

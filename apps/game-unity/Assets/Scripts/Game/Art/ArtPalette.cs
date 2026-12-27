@@ -11,7 +11,10 @@ namespace DotBoard.Game.Art
     {
         public Material road, laneGold, kerbWhite, sidewalk, wood, wall, building, buildingB, buildingC, buildingD, windowGlow, bulbGlow,
             signGlow, orange, white, slate, glass, tire, headlight, skin, navy, capOrange, bagGold,
-            coin, shawarma, paper, blobShadow, steam;
+            coin, shawarma, paper, blobShadow, steam,
+            // art pass 2: bright running lanes, darker sides, real coin + shawarma, readable obstacles
+            laneBed, gutter, seam, laneDash, kerbOrange, coinFace, tortilla, grill, chicken, lettuce, tomato, sauce,
+            chevron, chrome, tailLight, sparkle, glowSoft;
 
         // Brand colours (CLAUDE.md): slate #1C2530, orange #F26A21, gold #C9A15A
         public static readonly Color Slate = new Color32(0x1C, 0x25, 0x30, 0xFF);
@@ -25,6 +28,7 @@ namespace DotBoard.Game.Art
             if (cached != null) return cached;
             cached = Resources.Load<ArtPalette>("ArtPalette");
             if (cached == null) { cached = CreateInstance<ArtPalette>(); cached.FillMissing(); }
+            else if (cached.HasGaps()) cached.FillMissing(); // asset older than the code: fill the new materials
             return cached;
         }
 
@@ -34,18 +38,18 @@ namespace DotBoard.Game.Art
         {
             // Night food street in the shop's colours: slate buildings, warm lit windows and bulbs,
             // gold lane lines, orange and white stalls. Bloom picks up the emissive parts.
-            Set(ref road, "Road", new Color(0.16f, 0.19f, 0.23f), 0.25f);
+            Set(ref road, "Road", new Color(0.30f, 0.29f, 0.30f), 0.15f);
             Set(ref laneGold, "LaneGold", Gold, 0.3f, Gold * 0.55f);
             Set(ref kerbWhite, "KerbWhite", new Color(0.80f, 0.80f, 0.78f));
-            Set(ref sidewalk, "Sidewalk", new Color(0.24f, 0.27f, 0.31f));
+            Set(ref sidewalk, "Sidewalk", new Color(0.47f, 0.47f, 0.49f));
             Set(ref wood, "Wood", new Color(0.42f, 0.27f, 0.16f));
             Set(ref wall, "Wall", new Color(0.32f, 0.27f, 0.24f));
-            Set(ref building, "Building", new Color(0.13f, 0.17f, 0.23f));
-            Set(ref buildingB, "BuildingB", new Color(0.17f, 0.21f, 0.27f));
-            Set(ref buildingC, "BuildingC", new Color(0.11f, 0.14f, 0.19f));
-            Set(ref buildingD, "BuildingD", new Color(0.21f, 0.19f, 0.20f));
-            Set(ref windowGlow, "WindowGlow", new Color(1f, 0.78f, 0.45f), 0.2f, new Color(1f, 0.70f, 0.36f) * 1.5f);
-            Set(ref bulbGlow, "BulbGlow", new Color(1f, 0.86f, 0.55f), 0.2f, new Color(1f, 0.80f, 0.45f) * 2.4f);
+            Set(ref building, "Building", new Color(0.33f, 0.38f, 0.47f));
+            Set(ref buildingB, "BuildingB", new Color(0.44f, 0.36f, 0.33f));
+            Set(ref buildingC, "BuildingC", new Color(0.31f, 0.41f, 0.43f));
+            Set(ref buildingD, "BuildingD", new Color(0.42f, 0.38f, 0.45f));
+            Set(ref windowGlow, "WindowGlow", new Color(0.95f, 0.78f, 0.48f), 0.2f, new Color(1f, 0.70f, 0.36f) * 0.9f);
+            Set(ref bulbGlow, "BulbGlow", new Color(1f, 0.86f, 0.55f), 0.2f, new Color(1f, 0.80f, 0.45f) * 2.0f);
             Set(ref signGlow, "SignGlow", Orange, 0.3f, Orange * 1.6f);
             Set(ref orange, "Orange", Orange, 0.35f);
             Set(ref white, "White", new Color(0.92f, 0.92f, 0.89f), 0.3f);
@@ -57,11 +61,35 @@ namespace DotBoard.Game.Art
             Set(ref navy, "Navy", new Color(0.13f, 0.20f, 0.42f));
             Set(ref capOrange, "CapOrange", Orange, 0.3f, Orange * 0.18f);
             Set(ref bagGold, "BagGold", Gold, 0.45f, Gold * 0.25f);
-            Set(ref coin, "Coin", new Color(1f, 0.8f, 0.3f), 0.8f, new Color(1f, 0.7f, 0.2f) * 0.9f);
+            Set(ref coin, "Coin", new Color(1f, 0.80f, 0.25f), 0.92f, new Color(1f, 0.62f, 0.12f) * 0.65f);
             Set(ref shawarma, "Shawarma", Gold, 0.5f, Orange * 1.8f);
+            Set(ref laneBed, "LaneBed", new Color(0.60f, 0.52f, 0.44f), 0.18f, new Color(0.14f, 0.10f, 0.07f));
+            Set(ref gutter, "Gutter", new Color(0.26f, 0.25f, 0.26f), 0.1f);
+            Set(ref seam, "Seam", new Color(0.42f, 0.36f, 0.31f), 0.1f);
+            Set(ref laneDash, "LaneDash", new Color(0.95f, 0.93f, 0.88f), 0.3f, new Color(0.5f, 0.48f, 0.42f));
+            Set(ref kerbOrange, "KerbOrange", Orange, 0.3f, Orange * 0.35f);
+            Set(ref coinFace, "CoinFace", new Color(0.86f, 0.58f, 0.12f), 0.85f, new Color(0.7f, 0.38f, 0.05f) * 0.5f);
+            Set(ref tortilla, "Tortilla", new Color(0.95f, 0.74f, 0.42f), 0.25f, new Color(0.45f, 0.26f, 0.08f));
+            Set(ref grill, "Grill", new Color(0.42f, 0.22f, 0.08f), 0.2f);
+            Set(ref chicken, "Chicken", new Color(0.66f, 0.38f, 0.16f), 0.3f, new Color(0.25f, 0.10f, 0.02f));
+            Set(ref lettuce, "Lettuce", new Color(0.36f, 0.74f, 0.22f), 0.3f, new Color(0.05f, 0.15f, 0.02f));
+            Set(ref tomato, "Tomato", new Color(0.88f, 0.16f, 0.10f), 0.5f, new Color(0.25f, 0.02f, 0.01f));
+            Set(ref sauce, "Sauce", new Color(0.98f, 0.96f, 0.90f), 0.6f, new Color(0.3f, 0.29f, 0.26f));
+            Set(ref chevron, "Chevron", Orange, 0.3f, Orange * 2.2f);
+            Set(ref chrome, "Chrome", new Color(0.72f, 0.74f, 0.78f), 0.9f);
+            Set(ref tailLight, "TailLight", new Color(0.9f, 0.1f, 0.08f), 0.4f, new Color(1f, 0.08f, 0.05f) * 2f);
             Set(ref paper, "Paper", new Color(0.97f, 0.95f, 0.9f), 0.2f, new Color(0.3f, 0.28f, 0.25f));
             if (!blobShadow) blobShadow = Sprite("BlobShadow", SoftDot(64, 0.55f), new Color(0, 0, 0, 0.55f));
             if (!steam) steam = Sprite("Steam", SoftDot(32, 1f), new Color(1, 1, 1, 0.35f));
+            if (!sparkle) sparkle = Sprite("Sparkle", Star(64), Color.white);
+            if (!glowSoft) glowSoft = Sprite("GlowSoft", SoftDot(64, 0.15f), Color.white);
+        }
+
+        bool HasGaps()
+        {
+            foreach (var f in typeof(ArtPalette).GetFields())
+                if (f.FieldType == typeof(Material) && (Material)f.GetValue(this) == null) return true;
+            return false;
         }
 
         /// <summary>The building colours, picked per chunk.</summary>
@@ -107,6 +135,26 @@ namespace DotBoard.Game.Art
         {
             var m = new Material(Shader.Find("Sprites/Default")) { name = name, mainTexture = tex, color = tint };
             return m;
+        }
+
+        /// <summary>Four-point twinkle star with a soft core (white; tint with the material colour).</summary>
+        public static Texture2D Star(int size)
+        {
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Star", wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = Mathf.Abs((x + 0.5f) / size * 2 - 1), dy = Mathf.Abs((y + 0.5f) / size * 2 - 1);
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float rays = Mathf.Max(Mathf.Exp(-dx * 22f) * (1 - dy), Mathf.Exp(-dy * 22f) * (1 - dx));
+                    float core = Mathf.Clamp01(1 - r * 2.6f);
+                    float a = Mathf.Clamp01(rays * 1.1f + core * core);
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                }
+            t.SetPixels32(px);
+            t.Apply(false, false);
+            return t;
         }
 
         /// <summary>Soft round dot (white, alpha falls off to the edge). hardness 0..1.</summary>
