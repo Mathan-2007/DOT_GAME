@@ -1,0 +1,16 @@
+{
+    "name": "DotBoard.Runner",
+    "rootNamespace": "DotBoard.Runner",
+    "references": [
+        "DotBoard.Sim"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

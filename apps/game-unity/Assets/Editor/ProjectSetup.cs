@@ -1,0 +1,124 @@
+// Applies the Part 2 step 1 project settings on every editor load (idempotent):
+// - Android: IL2CPP, ARM64 + ARMv7, min API 26
+// - Fixed timestep 1/60 s (runner core, step 2)
+// - URP: a mobile-tuned pipeline asset at Assets/Settings/URP-Mobile.asset,
+//   used by Graphics settings and every Quality level.
+// Run it again any time from the menu: Dot Board > Apply Project Setup.
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace DotBoard.EditorTools
+{
+    [InitializeOnLoad]
+    public static class ProjectSetup
+    {
+        const string SettingsDir = "Assets/Settings";
+        const string PipelinePath = SettingsDir + "/URP-Mobile.asset";
+        const string RendererPath = SettingsDir + "/URP-Mobile_Renderer.asset";
+        const int MinAndroidApi = 26;
+
+        static ProjectSetup() => EditorApplication.delayCall += () => Apply(false);
+
+        [MenuItem("Dot Board/Apply Project Setup")]
+        static void ApplyFromMenu() => Apply(true);
+
+        static void Apply(bool verbose)
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            bool changed = ApplyAndroid() | ApplyUrp();
+            if (changed)
+            {
+                AssetDatabase.SaveAssets();
+                Debug.Log("[Dot Board] Project setup applied (Android IL2CPP ARM64+ARMv7 API 26, URP Mobile).");
+            }
+            else if (verbose)
+            {
+                Debug.Log("[Dot Board] Project setup already up to date.");
+            }
+        }
+
+        static bool ApplyAndroid()
+        {
+            bool changed = false;
+            var android = NamedBuildTarget.Android;
+
+            if (PlayerSettings.GetScriptingBackend(android) != ScriptingImplementation.IL2CPP)
+            {
+                PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
+                changed = true;
+            }
+
+            const AndroidArchitecture archs = AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7;
+            if (PlayerSettings.Android.targetArchitectures != archs)
+            {
+                PlayerSettings.Android.targetArchitectures = archs;
+                changed = true;
+            }
+
+            if ((int)PlayerSettings.Android.minSdkVersion != MinAndroidApi)
+            {
+                PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)MinAndroidApi;
+                changed = true;
+            }
+
+            if (PlayerSettings.colorSpace != ColorSpace.Linear)
+            {
+                PlayerSettings.colorSpace = ColorSpace.Linear;
+                changed = true;
+            }
+
+            // Runner core steps at exactly 1/60 s (Project Settings > Time > Fixed Timestep).
+            if (Mathf.Abs(Time.fixedDeltaTime - 1f / 60f) > 1e-6f)
+            {
+                Time.fixedDeltaTime = 1f / 60f;
+                changed = true;
+            }
+            return changed;
+        }
+
+        static bool ApplyUrp()
+        {
+            var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(PipelinePath);
+            bool changed = false;
+
+            if (pipeline == null)
+            {
+                if (!AssetDatabase.IsValidFolder(SettingsDir)) AssetDatabase.CreateFolder("Assets", "Settings");
+
+                var renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+                AssetDatabase.CreateAsset(renderer, RendererPath);
+
+                pipeline = UniversalRenderPipelineAsset.Create(renderer);
+                // Mobile tuning: 2 GB phones must hold 30 fps.
+                pipeline.supportsHDR = false;
+                pipeline.msaaSampleCount = 1;
+                pipeline.renderScale = 1f;
+                pipeline.shadowDistance = 30f;
+                AssetDatabase.CreateAsset(pipeline, PipelinePath);
+                changed = true;
+            }
+
+            if (GraphicsSettings.defaultRenderPipeline != pipeline)
+            {
+                GraphicsSettings.defaultRenderPipeline = pipeline;
+                changed = true;
+            }
+
+            int current = QualitySettings.GetQualityLevel();
+            for (int i = 0; i < QualitySettings.names.Length; i++)
+            {
+                QualitySettings.SetQualityLevel(i, false);
+                if (QualitySettings.renderPipeline != pipeline)
+                {
+                    QualitySettings.renderPipeline = pipeline;
+                    changed = true;
+                }
+            }
+            QualitySettings.SetQualityLevel(current, false);
+            return changed;
+        }
+    }
+}

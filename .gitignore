@@ -13,3 +13,7 @@ apps/game-unity/[Ll]ogs/
 apps/game-unity/[Uu]ser[Ss]ettings/
 *.keystore
 *.jks
+apps/game-unity/*.csproj
+apps/game-unity/*.sln
+apps/game-unity/.vs/
+apps/game-unity/*.slnx
