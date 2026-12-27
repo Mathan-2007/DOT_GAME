@@ -58,7 +58,7 @@ namespace DotBoard.Game.Art
             if (hair == null) hair = ArtPalette.Lit("Hair", new Color(0.08f, 0.06f, 0.05f), 0.35f);
             if (eyeWhite == null) eyeWhite = ArtPalette.Lit("EyeWhite", new Color(0.97f, 0.97f, 0.95f), 0.6f);
             if (denim == null) denim = ArtPalette.Lit("Denim", new Color(0.16f, 0.24f, 0.45f), 0.25f);
-            if (sole == null) sole = ArtPalette.Lit("Sole", new Color(0.95f, 0.95f, 0.93f), 0.4f);
+            if (sole == null) sole = ArtPalette.Lit("Sole", new Color(0.78f, 0.78f, 0.76f), 0.4f);
             var C = PrimitiveType.Capsule; var S = PrimitiveType.Sphere; var B = PrimitiveType.Cube; var Y = PrimitiveType.Cylinder;
 
             body = Pivot(transform, "Body", Vector3.zero);
@@ -74,7 +74,7 @@ namespace DotBoard.Game.Art
                 var knee = Pivot(leg, "Knee", new Vector3(0, -0.43f, 0));
                 Part(knee, C, new Vector3(0, -0.2f, 0), new Vector3(0.16f, 0.23f, 0.17f), denim, "Shin");
                 Part(knee, C, new Vector3(0, -0.43f, 0.07f), new Vector3(0.17f, 0.12f, 0.17f), p.navy, "Shoe").localEulerAngles = new Vector3(90, 0, 0);
-                Part(knee, B, new Vector3(0, -0.5f, 0.07f), new Vector3(0.17f, 0.04f, 0.32f), sole, "Sole");
+                Part(knee, B, new Vector3(0, -0.495f, 0.07f), new Vector3(0.16f, 0.03f, 0.25f), sole, "Sole");
                 if (leg == legL) kneeL = knee; else kneeR = knee;
             }
 

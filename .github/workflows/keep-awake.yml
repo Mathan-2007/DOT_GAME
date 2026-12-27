@@ -1,0 +1,21 @@
+# Pings the Render server every ~14 min so the free plan never falls asleep
+# (customers then never wait ~50 s on first open). GitHub may delay scheduled runs a few minutes.
+# Render free = 750 instance hours/month, enough for one service awake all month.
+name: keep-awake
+on:
+  schedule:
+    - cron: "*/14 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping /health
+        run: |
+          URL="${{ vars.API_URL || 'https://dotboard-api.onrender.com' }}/health"
+          for i in 1 2 3; do
+            curl -fsS -m 90 "$URL" && exit 0
+            sleep 10
+          done
+          echo "server did not answer" && exit 1
