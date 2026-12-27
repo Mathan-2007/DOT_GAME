@@ -1,8 +1,12 @@
 import 'dotenv/config';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { existsSync } from 'fs';
+import { join } from 'path';
 import { AppModule } from './app.module';
 import { runMigrations } from './db/migrate';
+import { mountDownload } from './download/download';
 
 async function bootstrap() {
   for (const k of ['JWT_SECRET', 'VOUCHER_SECRET']) {
@@ -11,12 +15,19 @@ async function bootstrap() {
     }
   }
   await runMigrations();
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // a long run sends every coin it picked up: allow bigger bodies than the 100 kb default
+  app.useBodyParser('json', { limit: '2mb' });
   app.setGlobalPrefix('v1', { exclude: ['health'] });
   app.enableCors({ origin: (process.env.ADMIN_ORIGIN ?? 'http://localhost:5173').split(',') });
+  // the admin panel (apps/admin, after `npm run build -w @dotboard/admin`) is served at /admin
+  const adminDist = process.env.ADMIN_DIST ?? join(__dirname, '..', '..', 'admin', 'dist');
+  if (existsSync(join(adminDist, 'index.html'))) app.useStaticAssets(adminDist, { prefix: '/admin/', index: 'index.html' });
+  // install page for the Android app: /download
+  mountDownload(app.getHttpAdapter().getInstance(), __dirname);
   app.enableShutdownHooks();
   const port = Number(process.env.PORT ?? 3000);
   await app.listen(port);
-  console.log(`Dot Board API on http://localhost:${port}`);
+  console.log(`Dot Board API on http://localhost:${port}` + (existsSync(join(adminDist, 'index.html')) ? `  (admin panel: http://localhost:${port}/admin/)` : ''));
 }
 bootstrap();

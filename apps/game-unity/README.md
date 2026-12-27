@@ -3,10 +3,40 @@
 The web prototype only shows the flow. This part is the real game: 3D, 60 fps on
 mid phones, 30 fps on 2 GB phones, Subway Surfers feel.
 
-Already here
-- `Assets/Scripts/Sim/DotSim.cs` - C# port of the server's level generator (RNG math
-  checked against the TypeScript vectors).
-- `Assets/Tests/EditMode/SimGoldenTests.cs` - proves the port matches the server.
+## Status: steps 1-10 done
+Run it: start the API (`npm run db:up`, `npm run dev`), open this project, click
+**Dot Board > Build Game Scene**, press Play.
+
+APK ("Dot Board", `com.dotboard.runner`, icon `Assets/Art/AppIcon.png`): **Dot Board > Build APK**
+-> `Builds/DotBoard.apk`, which the API serves at `/download`. Batch:
+`Unity -batchmode -projectPath apps/game-unity -buildTarget Android -executeMethod DotBoard.EditorTools.ApkBuilder.Build`
+(env `DOTBOARD_API_URLS`, `DOTBOARD_VERSION`, `DOTBOARD_VERSION_CODE` - raise the code for every update).
+- Signing: `Signing/dotboard.keystore` + `Signing/signing.json` (gitignored). **Back up that
+  folder**: a lost key means phones cannot update the app, only uninstall + reinstall.
+  New key: `keytool -genkeypair -keystore Signing/dotboard.keystore -alias dotboard -keyalg RSA -keysize 2048 -validity 10000`
+  then `{"keystore":"dotboard.keystore","alias":"dotboard","storePass":"..","keyPass":".."}`.
+- Servers: the APK holds this PC's LAN addresses and uses the first one that answers
+  `/health` (last good first). If the PC's IP changes, tap the DOT BOARD logo 5 times on
+  the login screen and type the new address (or rebuild).
+- Staff: typing your Staff ID (from `ADMIN_LOGINS`) as the name opens the counter panel
+  in a full-screen WebView (`Plugins/Android/DotWebView.java`, "Back to game" bar).
+  Admins also see a **Counter** pill on the home screen.
+
+Where things are
+- `Scripts/Sim` - C# port of `packages/sim` (golden vectors in `Tests/EditMode`).
+- `Scripts/Runner` - engine-free rules: `RunnerMotor` (movement), `RunSession`
+  (collisions, pickups, run report), `TrackWindow` (what to spawn), `Autopilot` (demo bot).
+- `Scripts/Game` - Unity side: `GameApp` (app flow), `RunnerController`, `TrackStreamer`,
+  `CameraRig`, `Art/` (procedural street + delivery boy), `Feel/` (audio, haptics,
+  quality tiers), `Net/` (API client, secure token store), `UI/` (UI Toolkit screens,
+  English strings in `Loc.cs`; English only).
+- `Editor/GameSceneBuilder` - builds the scene and its assets; `ProjectSetup` - player
+  settings; `AudioImportRules` - mono 22 kHz Vorbis.
+- `Plugins/Android` - Keystore-encrypted token storage, haptics, admin-panel WebView.
+- `Tools~/make_audio.py` - regenerates the placeholder sounds in `Resources/Audio`.
+
+Client-side safety nets: a run report is saved every 3 s and re-sent on the next launch
+if the app is killed; the score shown is always the server's verdict.
 
 ## Build order (one step per Claude Code session)
 Paste the step as your prompt; Claude reads CLAUDE.md first.

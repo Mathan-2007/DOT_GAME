@@ -39,3 +39,8 @@ export function nextIstMidnight(d: Date): Date {
   const day = istDay(d);
   return new Date(new Date(day + 'T00:00:00Z').getTime() + 864e5 - IST_MS);
 }
+
+/** Instant when the IST day `day` (YYYY-MM-DD) starts. */
+export function istDayStart(day: string): Date {
+  return new Date(new Date(day + 'T00:00:00Z').getTime() - IST_MS);
+}

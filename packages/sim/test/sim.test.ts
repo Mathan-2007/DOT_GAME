@@ -30,9 +30,10 @@ describe('level generator', () => {
     const lv = new Level(99).ensure(20000);
     for (const r of lv.rows) expect(r.lanes.some((k) => k !== 'truck')).toBe(true);
   });
-  it('never places more than 56 shawarmas', () => {
+  it('the run is endless: shawarmas keep coming, just rarer', () => {
     const lv = new Level(3).ensure(200000);
-    expect(lv.shawarmas.length).toBe(DEFAULT_CONFIG.shawarma.max);
+    expect(lv.shawarmas.length).toBeGreaterThan(100);
+    expect(lv.shawarmas.length).toBeLessThan(DEFAULT_CONFIG.shawarma.max);
   });
   it('shawarma gaps grow smoothly', () => {
     const lv = new Level(11).ensure(60000);

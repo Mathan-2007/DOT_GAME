@@ -14,9 +14,11 @@ const URL = process.env.TEST_DATABASE_URL ?? 'postgres://dotboard:dotboard@local
 process.env.DATABASE_URL = URL;
 process.env.ADMIN_PHONES = '9000000001';
 process.env.INTEGRITY_MODE = 'dev';
+process.env.ADMIN_LOGIN_PER_MIN = '50';
+process.env.ADMIN_LOGINS = ''; // never pick up the real staff IDs from .env
 
 import { AppModule } from '../src/app.module';
-import { Clock } from '../src/common/time';
+import { Clock, nextIstMidnight } from '../src/common/time';
 import { runMigrations } from '../src/db/migrate';
 
 class FakeClock extends Clock {
@@ -65,7 +67,7 @@ afterAll(async () => {
 });
 
 describe('Dot Board API', () => {
-  let arun: string, admin: string, arunRefresh: string;
+  let arun: string, admin: string, adminGame: string, arunRefresh: string;
 
   it('registers without OTP and binds the device', async () => {
     const r = await register('9876543210', 'Arun', 'device-arun-0001');
@@ -75,7 +77,12 @@ describe('Dot Board API', () => {
     arunRefresh = r.body.refreshToken;
     const a = await register('9000000001', 'Owner', 'device-owner-001');
     expect(a.body.user.role).toBe('admin');
-    admin = a.body.accessToken;
+    adminGame = a.body.accessToken;
+    // admin routes need the panel sign-in, not the game token
+    process.env.ADMIN_PASSWORD = 'shop-password-123';
+    admin = (await http().post('/auth/admin-login').send({ phone: '9000000001', password: 'shop-password-123' })).body.accessToken;
+    expect(admin).toBeTruthy();
+    expect((await http().get('/admin/stats/today').set(auth(adminGame))).body.code).toBe('ADMIN_LOGIN_NEEDED');
   });
 
   it('blocks the same number on another phone, and a 2nd number on the same phone', async () => {
@@ -209,5 +216,161 @@ describe('Dot Board API', () => {
     const s = await http().get('/admin/stats/today').set(auth(admin));
     expect(s.status).toBe(200);
     expect(s.body.freeShawarmas.cap).toBe(5);
+    const sc = await http().get('/admin/stats/scores?days=30').set(auth(admin));
+    expect(sc.status).toBe(200);
+    expect(sc.body.runs).toBeGreaterThan(0);
+    expect(sc.body.buckets).toHaveLength(7);
+    expect(sc.body.buckets.reduce((a: number, b: any) => a + b.n, 0)).toBe(sc.body.runs);
+  });
+
+  describe('admin panel', () => {
+    let panel: string;
+
+    it('admin sign-in needs ADMIN_PASSWORD, an admin phone and the right password', async () => {
+      delete process.env.ADMIN_PASSWORD;
+      expect((await http().post('/auth/admin-login').send({ phone: '9000000001', password: 'whatever1' })).body.code).toBe('ADMIN_LOGIN_DISABLED');
+      process.env.ADMIN_PASSWORD = 'change-me-shop-password';
+      expect((await http().post('/auth/admin-login').send({ phone: '9000000001', password: 'change-me-shop-password' })).body.code).toBe('ADMIN_LOGIN_DISABLED');
+      process.env.ADMIN_PASSWORD = 'shop-password-123';
+      const wrong = await http().post('/auth/admin-login').send({ phone: '9000000001', password: 'nope-nope' });
+      expect(wrong.status).toBe(401);
+      expect(wrong.body.code).toBe('ADMIN_LOGIN_FAILED');
+      const customer = await http().post('/auth/admin-login').send({ phone: '9876543210', password: 'shop-password-123' });
+      expect(customer.body.code).toBe('ADMIN_LOGIN_FAILED');
+      const ok = await http().post('/auth/admin-login').send({ phone: '9000000001', password: 'shop-password-123' });
+      expect(ok.status).toBe(201);
+      expect(ok.body.user.role).toBe('admin');
+      panel = ok.body.accessToken;
+      const me = await http().get('/admin/me').set(auth(panel));
+      expect(me.body.phone).toBe('9000000001');
+    });
+
+    it('each staff member signs in with their own Staff ID + phone', async () => {
+      process.env.ADMIN_LOGINS = '9111122222:Kumar@2001, 9111133333:Lata@1999';
+      const ok = await http().post('/auth/admin-login').send({ phone: '9111122222', password: 'Kumar@2001' });
+      expect(ok.status).toBe(201);
+      expect(ok.body.user.name).toBe('Kumar');
+      expect((await http().get('/admin/me').set(auth(ok.body.accessToken))).status).toBe(200);
+      // someone else's ID, or the shared password, does not open this phone
+      expect((await http().post('/auth/admin-login').send({ phone: '9111122222', password: 'Lata@1999' })).body.code).toBe('ADMIN_LOGIN_FAILED');
+      expect((await http().post('/auth/admin-login').send({ phone: '9111122222', password: 'shop-password-123' })).body.code).toBe('ADMIN_LOGIN_FAILED');
+      // the new staff member can still play the game with a normal name (binds their phone)
+      const game = await register('9111122222', 'Kumar', 'device-kumar-001');
+      expect(game.status).toBe(201);
+      expect(game.body.user.role).toBe('admin');
+      // names with @ are reserved for staff sign-in
+      expect((await register('9111144444', 'Kumar@2001', 'device-x-0000001')).body.code).toBe('VALIDATION');
+      process.env.ADMIN_LOGINS = '';
+    });
+
+    it('customers cannot search or give', async () => {
+      expect((await http().get('/admin/customers?phone=43210').set(auth(arun))).status).toBe(403);
+      expect((await http().get('/admin/vouchers/given').set(auth(arun))).status).toBe(403);
+    });
+
+    it('counter: search by phone digits, give once, shows in today\'s list', async () => {
+      const t = (await register('9666612345', 'Ravi', 'device-ravi-0001')).body.accessToken;
+      const r = await play(t, 420_000);
+      expect(r.end!.body.score).toBeGreaterThanOrEqual(20);
+      const lock = await http().post('/day/lock').set(auth(t));
+      expect(lock.body.voucher.status).toBe('active');
+      expect(lock.body.voucher.code).toMatch(/^[0-9A-F]{4}$/);
+      // ₹1 off the ₹99 shawarma for every shawarma in the best run
+      const best = lock.body.bestToday;
+      expect(lock.body.voucher.reward).toBe(`₹${best} off`);
+      expect(lock.body.voucher.pay).toBe(99 - best);
+
+      expect((await http().get('/admin/customers?phone=12').set(auth(panel))).body.code).toBe('PHONE_TOO_SHORT');
+      const found = await http().get('/admin/customers?phone=12345').set(auth(panel));
+      expect(found.status).toBe(200);
+      const ravi = found.body.find((c: any) => c.name === 'Ravi');
+      expect(ravi.phone).toBe('9666612345');
+      const v = ravi.vouchers[0];
+      expect(v.status).toBe('active');
+      expect(v.code).toBe(lock.body.voucher.code);
+
+      expect((await http().post('/admin/vouchers/not-a-uuid/give').set(auth(panel)).send({})).body.code).toBe('VALIDATION');
+      // the counter list shows Ravi's voucher without searching
+      const ready = await http().get('/admin/vouchers/eligible').set(auth(panel));
+      expect(ready.status).toBe(200);
+      expect(ready.body.find((c: any) => c.phone === '9666612345').vouchers.map((x: any) => x.id)).toContain(v.id);
+      expect(ready.body.every((c: any) => c.vouchers.every((x: any) => x.status === 'active'))).toBe(true);
+      expect((await http().get('/admin/vouchers/eligible').set(auth(arun))).status).toBe(403);
+      const give = await http().post(`/admin/vouchers/${v.id}/give`).set(auth(panel)).send({});
+      expect(give.status).toBe(201);
+      expect(give.body.status).toBe('redeemed');
+      const again = await http().post(`/admin/vouchers/${v.id}/give`).set(auth(panel)).send({});
+      expect(again.body.code).toBe('ALREADY_REDEEMED');
+
+      // once given it leaves the list
+      const after = await http().get('/admin/vouchers/eligible').set(auth(panel));
+      expect(after.body.some((c: any) => c.vouchers.some((x: any) => x.id === v.id))).toBe(false);
+      const given = await http().get('/admin/vouchers/given').set(auth(panel));
+      const row = given.body.find((g: any) => g.id === v.id);
+      expect(row.customer.name).toBe('Ravi');
+      expect(row.givenBy).toBeTruthy();
+
+      const wallet = await http().get('/vouchers').set(auth(t));
+      expect(wallet.body[0].status).toBe('redeemed');
+      const stats = await http().get('/admin/stats/today').set(auth(panel));
+      expect(stats.body.vouchersRedeemed).toBeGreaterThanOrEqual(1);
+      expect(stats.body.totalPlayers).toBeGreaterThanOrEqual(5);
+    });
+
+    it('an admin plays the game like any customer', async () => {
+      const r = await play(adminGame, 60_000);
+      expect(r.end!.body.status).toBe('valid');
+      const lock = await http().post('/day/lock').set(auth(adminGame));
+      expect(lock.body.voucher.reward).toBe(`₹${lock.body.bestToday} off`);
+      const board = await http().get('/leaderboard/shawarma').set(auth(adminGame));
+      expect(board.body.rows.some((x: any) => x.name.startsWith('Owner'))).toBe(true);
+    });
+
+    it('player detail, name search, and no self-demotion', async () => {
+      const list = await http().get('/admin/users?q=Ravi').set(auth(panel));
+      expect(list.body[0].name).toBe('Ravi');
+      const d = await http().get(`/admin/users/${list.body[0].id}`).set(auth(panel));
+      expect(d.status).toBe(200);
+      expect(d.body.runs.length).toBe(1);
+      expect(d.body.vouchers[0].status).toBe('redeemed');
+      expect(d.body.today.locked).toBe(true);
+      const me = await http().get('/admin/me').set(auth(panel));
+      expect((await http().patch(`/admin/users/${me.body.id}`).set(auth(panel)).send({ role: 'customer' })).body.code).toBe('CANNOT_DEMOTE_SELF');
+      const rej = await http().get('/admin/runs/rejected').set(auth(panel));
+      expect(rej.status).toBe(200);
+      if (rej.body.length) expect(rej.body[0].phone).toMatch(/^\d{10}$/);
+    });
+  });
+  // keep last: moves the clock 1 h forward
+  it('voucher comes after the 1st run; better runs raise it, the 12 h clock never restarts', async () => {
+    clock.t = nextIstMidnight(clock.now()).getTime() + 36e5; // 1 AM IST: the whole test is one day
+    const k = await register('9555555566', 'Kavin', 'device-kavin-001');
+    const t = k.body.accessToken;
+    const r1 = await play(t, 200_000);
+    const v1 = r1.end!.body.voucher;
+    expect(v1.status).toBe('active');
+    expect(v1.score).toBe(r1.end!.body.score);
+    expect(new Date(v1.expiresAt).getTime() - new Date(v1.issuedAt).getTime()).toBe(12 * 36e5);
+    // 1 hour later a worse run: same voucher, same reward, 11 h left
+    clock.advance(36e5);
+    const r2 = await play(t, 100_000);
+    expect(r2.end!.body.score).toBeLessThan(v1.score);
+    const v2 = r2.end!.body.voucher;
+    expect(v2.id).toBe(v1.id);
+    expect(v2.reward).toBe(v1.reward);
+    expect(v2.expiresAt).toBe(v1.expiresAt);
+    expect(new Date(v2.expiresAt).getTime() - clock.now().getTime()).toBeLessThan(11 * 36e5);
+    // a better 3rd run raises the reward but keeps the expiry
+    const r3 = await play(t, 300_000);
+    const v3 = r3.end!.body.voucher;
+    expect(r3.end!.body.score).toBeGreaterThan(v1.score);
+    expect(v3.id).toBe(v1.id);
+    expect(v3.score).toBe(r3.end!.body.score);
+    expect(v3.reward).toBe(`₹${v3.score} off`);
+    expect(v3.expiresAt).toBe(v1.expiresAt);
+    expect(r3.end!.body.livesLeft).toBe(0);
+    const w = await http().get('/vouchers').set(auth(t));
+    expect(w.body.filter((v: any) => v.kind === 'score')).toHaveLength(1);
   });
 });
+

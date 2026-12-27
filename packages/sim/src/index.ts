@@ -46,9 +46,10 @@ export const DEFAULT_CONFIG: GameConfig = {
     truckExtra: 6,
     truckLen: 9,
   },
-  shawarma: { firstAt: 0, gapBase: 4.6, gapPerShawarma: 0.21, max: 56, leadFraction: 0.45 },
+  // no real cap: the run is endless, shawarmas just get rarer (each gap is gapPerShawarma s longer)
+  shawarma: { firstAt: 0, gapBase: 4.6, gapPerShawarma: 0.21, max: 1000, leadFraction: 0.45 },
   coins: { chance: 0.55, perRow: 5, spacing: 2.4, dailyCap: 400 },
-  validation: { timeTolMs: 350, durationSlackMs: 2000, maxRunMs: 15 * 60 * 1000 },
+  validation: { timeTolMs: 350, durationSlackMs: 2000, maxRunMs: 60 * 60 * 1000 },
 };
 
 /* ------------------------------------------------------------------ RNG */

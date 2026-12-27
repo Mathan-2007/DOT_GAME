@@ -1,0 +1,271 @@
+/* Dot Board UI theme: "brand board", after the shop's sign.
+   Dark slate stone, white Outfit type, orange #F26A21 accents (the ring in "Dot", buttons, dots),
+   gold #C9A15A hairlines and outlines. Reference resolution 1080 x 1920 (portrait).
+   Fonts: Outfit (+ Noto Sans Tamil fallback). Stone: Resources/UI/stone.png (Tools~/make_stone.py). */
+
+:root {
+    --stone: #171E27;
+    --stone-2: #1F2833;
+    --stone-3: #2A3441;
+    --orange: #F26A21;
+    --orange-dark: #C9531A;
+    --gold: #C9A15A;
+    --gold-light: #E6C98F;
+    --white: #FFFFFF;
+    --muted: #AEB6C1;
+    --bad: #FF7A66;
+    -unity-font-definition: resource("UI/Fonts/Outfit-Regular");
+    color: var(--white);
+    font-size: 40px;
+}
+
+/* layout helpers ------------------------------------------------------- */
+.screen { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: none; }
+.screen.shown { display: flex; }
+.fill { flex-grow: 1; }
+.row { flex-direction: row; align-items: center; }
+.col { flex-direction: column; }
+.right { align-items: flex-end; }
+.center { align-items: center; justify-content: center; }
+.spacer { flex-grow: 1; }
+.hidden { display: none; }
+.center-text { -unity-text-align: middle-center; }
+.wrap { white-space: normal; }
+.wide { width: 92%; align-self: center; }
+
+.stone {
+    background-color: var(--stone);
+    background-image: resource("UI/stone");
+    background-repeat: repeat repeat;
+    background-size: 1024px 1024px;
+}
+.page { padding: 70px 50px 60px 50px; }
+
+/* type ----------------------------------------------------------------- */
+.bold, .title, .huge, .stat-value, .hud-count, .hud-count-small, .brand-word, .board-rank, .board-score,
+.voucher-reward, .voucher-code, .pass-reward, .pass-code, .pass-phone, .stamp, .countdown, .toast, .pop, .prefix, .banner-title, .topbar-title {
+    -unity-font-definition: resource("UI/Fonts/Outfit-Bold");
+    -unity-font-style: normal;
+}
+.muted { color: var(--muted); }
+.gold { color: var(--gold); }
+.orange { color: var(--orange); }
+.small { font-size: 32px; }
+.tiny { font-size: 28px; }
+.title { font-size: 64px; margin: 8px 0; }
+.huge { font-size: 210px; color: var(--white); margin-top: -10px; }
+.stat-label-big { font-size: 34px; color: var(--muted); letter-spacing: 3px; margin-top: -24px; }
+
+.gold-rule { height: 3px; background-color: var(--gold); margin: 14px 0; }
+.rule-wide { width: 820px; }
+.rule-short { width: 280px; align-self: center; }
+.rule-page { margin: 0 50px 24px 50px; }
+
+/* brand lockup: "D●t Board" ---------------------------------------------- */
+.brand-logo { flex-direction: row; align-items: flex-end; }
+.brand-word { font-size: 118px; color: var(--white); letter-spacing: -2px; }
+.brand-ring {
+    width: 70px; height: 70px; border-radius: 35px; border-width: 19px; border-color: var(--orange);
+    margin: 0 2px 22px 6px;
+}
+.big-logo .brand-word { font-size: 170px; letter-spacing: -3px; }
+.big-logo .brand-ring { width: 100px; height: 100px; border-radius: 50px; border-width: 27px; margin: 0 3px 32px 8px; }
+.tagline { font-size: 32px; letter-spacing: 2px; -unity-font-definition: resource("UI/Fonts/Outfit-Bold"); -unity-text-align: middle-center; }
+.tagline-small { font-size: 27px; letter-spacing: 1px; -unity-font-definition: resource("UI/Fonts/Outfit-Bold"); }
+.kicker { font-size: 34px; color: var(--gold); letter-spacing: 8px; margin-top: 18px; -unity-text-align: middle-center; }
+.shawarma-hero { width: 230px; height: 332px; margin-bottom: 20px; }
+.shawarma-small { width: 150px; height: 216px; margin-right: 30px; }
+.shawarma-tiny { width: 40px; height: 58px; margin-right: 16px; }
+.shawarma-hud { width: 52px; height: 75px; margin-right: 10px; }
+
+/* cards + pills -------------------------------------------------------- */
+.card {
+    border-width: 3px; border-color: var(--gold); border-radius: 44px;
+    padding: 34px 40px;
+    background-color: rgba(23, 30, 39, 0.6);
+}
+.pill-box {
+    border-width: 3px; border-color: var(--gold); border-radius: 40px;
+    padding: 12px 30px 12px 20px;
+    background-color: rgba(23, 30, 39, 0.55);
+}
+.stat-pill { margin-bottom: 16px; }
+.stat-value { font-size: 50px; margin-left: 16px; }
+.stat-label { font-size: 28px; color: #C9CED6; margin-left: 14px; }
+.coin-ring { width: 46px; height: 46px; border-radius: 23px; border-width: 6px; border-color: var(--gold); }
+.best-dot { width: 46px; height: 46px; border-radius: 23px; background-color: var(--orange); }
+
+/* buttons: orange pill; ghost = gold outline ----------------------------- */
+Button, .btn {
+    background-color: var(--orange);
+    color: var(--white);
+    border-width: 0;
+    border-radius: 48px;
+    padding: 26px 44px;
+    margin: 12px 0;
+    font-size: 46px;
+    -unity-font-definition: resource("UI/Fonts/Outfit-Bold");
+    -unity-text-align: middle-center;
+    transition-property: scale, background-color;
+    transition-duration: 0.08s, 0.15s;
+}
+Button:hover { background-color: #F57B37; }
+Button:active { scale: 0.97 0.97; background-color: var(--orange-dark); }
+Button:disabled { background-color: var(--stone-3); color: var(--muted); }
+.btn-play { font-size: 84px; letter-spacing: 16px; padding: 38px 0 36px 0; margin: 22px 0 18px 0; border-radius: 88px; }
+.btn-play.long { font-size: 64px; letter-spacing: 2px; padding: 48px 0 46px 0; }
+.card .btn-play, .sheet .btn-play { font-size: 54px; letter-spacing: 3px; padding: 30px 0; border-radius: 58px; }
+.btn-ghost { background-color: rgba(0, 0, 0, 0); border-width: 3px; border-color: var(--gold); color: var(--white); }
+.btn-ghost:hover { background-color: rgba(201, 161, 90, 0.12); }
+.btn-ghost:active { background-color: rgba(201, 161, 90, 0.25); }
+.btn-gold { background-color: var(--gold); color: var(--stone); }
+.btn-gold:hover { background-color: var(--gold-light); }
+.pill {
+    background-color: rgba(0, 0, 0, 0); border-width: 3px; border-color: var(--gold);
+    border-radius: 27px; padding: 10px 26px; font-size: 28px; margin: 16px 14px 0 0;
+    -unity-font-definition: resource("UI/Fonts/Outfit-Regular");
+}
+
+.pill-admin { background-color: var(--orange); border-color: var(--orange); color: rgb(255, 255, 255); }
+
+/* inputs --------------------------------------------------------------- */
+TextField { margin: 12px 0; }
+TextField > .unity-base-text-field__input, .unity-base-text-field__input {
+    background-color: var(--stone-2);
+    border-color: var(--stone-3);
+    border-width: 3px;
+    border-radius: 30px;
+    padding: 24px 32px;
+    font-size: 50px;
+    color: var(--white);
+    -unity-font-definition: resource("UI/Fonts/Outfit-Bold");
+}
+TextField:focus > .unity-base-text-field__input { border-color: var(--gold); }
+.field-label { font-size: 32px; color: var(--muted); margin-top: 18px; }
+.prefix { font-size: 50px; color: var(--gold); margin-right: 18px; }
+.error { color: var(--bad); font-size: 32px; margin-top: 12px; white-space: normal; }
+.form { margin: 0 0 20px 0; }
+
+/* home ----------------------------------------------------------------- */
+.board-top { padding: 56px 50px 18px 50px; }
+.top-row { align-items: flex-start; }
+.lockup { margin-top: 18px; }
+.hello { font-size: 36px; color: var(--muted); margin-top: 12px; }
+.note-right { font-size: 30px; color: var(--gold); margin-top: 12px; }
+.street-window { min-height: 300px; }
+.board-bottom { padding: 24px 50px 58px 50px; }
+.banner { padding: 26px 40px; }
+.banner-title { font-size: 39px; white-space: normal; }
+.banner-sub { font-size: 30px; color: #C9CED6; margin-top: 4px; }
+.chevron { font-size: 64px; color: var(--gold); margin-left: 20px; }
+.ticket { margin-top: 16px; padding: 18px 34px; border-radius: 36px; background-color: var(--gold); }
+.ticket-text { color: var(--stone); font-size: 34px; -unity-font-definition: resource("UI/Fonts/Outfit-Bold"); }
+.chevron-dark { color: var(--stone); font-size: 52px; }
+.tiles { margin-top: 4px; }
+.tile { flex-grow: 1; flex-basis: 0; margin: 0 10px; padding: 26px 8px; font-size: 40px; white-space: normal; -unity-font-definition: resource("UI/Fonts/Outfit-Regular"); }
+.tiers { font-size: 26px; color: var(--muted); -unity-text-align: middle-center; white-space: normal; margin-top: 18px; }
+
+/* hearts --------------------------------------------------------------- */
+.hearts { flex-direction: row; justify-content: center; margin: 22px 0 10px 0; }
+.heart { width: 130px; height: 118px; margin: 0 16px; }
+.heart-small { width: 66px; height: 60px; margin: 0 5px; }
+
+/* top bar / nav (rank, wallet) ----------------------------------------- */
+.topbar { flex-direction: row; align-items: center; padding: 76px 50px 4px 50px; }
+.topbar-title { font-size: 76px; }
+.nav { flex-direction: row; padding: 16px 40px 54px 40px; }
+.nav-item { flex-grow: 1; flex-basis: 0; margin: 0 10px; padding: 24px 0; font-size: 38px; -unity-font-definition: resource("UI/Fonts/Outfit-Regular"); }
+.nav-item.active { background-color: var(--orange); border-color: var(--orange); -unity-font-definition: resource("UI/Fonts/Outfit-Bold"); }
+
+/* HUD ------------------------------------------------------------------ */
+.hud-top { flex-direction: row; align-items: flex-start; padding: 70px 40px 0 40px; }
+.hud-score { padding: 10px 38px 10px 22px; margin-bottom: 14px; background-color: rgba(23, 30, 39, 0.78); }
+.hud-coins { padding: 8px 32px 8px 20px; margin-bottom: 10px; background-color: rgba(23, 30, 39, 0.78); }
+.hud-count { font-size: 84px; }
+.hud-count-small { font-size: 54px; margin-left: 14px; }
+.hud-save { font-size: 34px; color: var(--orange); -unity-font-definition: resource("UI/Fonts/Outfit-Bold"); margin: -6px 20px 12px 0; -unity-text-align: middle-right; -unity-text-outline-width: 1px; -unity-text-outline-color: rgba(0, 0, 0, 0.7); }
+.hud-dist { font-size: 36px; color: var(--white); margin-right: 20px; -unity-text-outline-width: 1px; -unity-text-outline-color: rgba(0, 0, 0, 0.6); }
+.hud-pause { width: 124px; height: 124px; border-radius: 62px; padding: 0; margin: 0; font-size: 46px; background-color: rgba(23, 30, 39, 0.78); }
+.pop { position: absolute; font-size: 90px; color: var(--orange); -unity-text-outline-width: 2px; -unity-text-outline-color: var(--stone); }
+.toast { position: absolute; left: 0; right: 0; top: 560px; -unity-text-align: middle-center; font-size: 84px; color: var(--white); -unity-text-outline-width: 3px; -unity-text-outline-color: var(--orange); letter-spacing: 4px; }
+.countdown { font-size: 320px; color: var(--white); -unity-text-align: middle-center; -unity-text-outline-width: 6px; -unity-text-outline-color: var(--orange); }
+
+/* run over sheet --------------------------------------------------------- */
+.dim { background-color: rgba(10, 14, 19, 0.55); padding: 40px; }
+.sheet { width: 94%; padding: 50px 54px 44px 54px; border-radius: 56px; }
+.sheet Button { width: 100%; }
+
+/* vouchers (GPay-style) ------------------------------------------------ */
+.voucher {
+    border-radius: 40px;
+    padding: 40px;
+    margin: 14px 0;
+    background-color: var(--orange);
+    overflow: hidden;
+}
+.voucher.weekly { background-color: var(--gold); }
+.voucher Label { color: white; }
+.voucher.weekly Label { color: var(--stone); }
+.voucher-reward { font-size: 70px; white-space: normal; }
+.voucher-meta { font-size: 32px; opacity: 0.92; white-space: normal; }
+.voucher.expired, .voucher.redeemed { background-color: #4A525C; }
+.voucher.expired Label, .voucher.redeemed Label { color: #B5BCC4; }
+.stamp {
+    position: absolute; right: 30px; top: 50px;
+    padding: 8px 26px; border-width: 6px; border-radius: 16px; border-color: #C9CED4;
+    color: #C9CED4; font-size: 46px; rotate: -16deg; letter-spacing: 4px;
+}
+.stamp.redeemed { border-color: #8FD3B0; color: #8FD3B0; }
+.voucher-code {
+    position: absolute; right: 34px; top: 34px;
+    font-size: 34px; letter-spacing: 4px; padding: 4px 16px;
+    border-width: 3px; border-radius: 14px; border-color: rgba(255, 255, 255, 0.75);
+}
+.voucher.weekly .voucher-code { border-color: rgba(23, 30, 39, 0.6); }
+.voucher.expired .voucher-code, .voucher.redeemed .voucher-code { display: none; }
+.voucher-reward { margin-right: 190px; }
+
+/* counter pass (no QR: the counter searches the phone number) ------------ */
+.pass {
+    align-self: stretch; align-items: center; margin: 26px 0 8px 0; padding: 40px 36px 34px 36px;
+    border-width: 4px; border-color: var(--orange); border-radius: 44px;
+    background-color: rgba(242, 106, 33, 0.12);
+}
+.pass-reward { font-size: 72px; color: var(--white); }
+.pass-pay { font-size: 40px; color: var(--gold-light); margin-top: 6px; }
+.pass-code-box { align-items: center; margin: 22px 0 18px 0; padding: 16px 60px 20px 60px; border-width: 4px; border-color: var(--gold); border-radius: 30px; background-color: var(--stone); }
+.pass-code-label { font-size: 26px; color: var(--gold); letter-spacing: 8px; }
+.pass-code { font-size: 128px; color: var(--gold); letter-spacing: 14px; margin-top: -8px; }
+.pass-hint { font-size: 32px; color: var(--muted); margin: 4px 30px 10px 30px; }
+.pass-phone { font-size: 58px; color: var(--white); letter-spacing: 3px; }
+.pass-live { align-items: center; margin-top: 16px; }
+.pass-dot { width: 22px; height: 22px; border-radius: 11px; background-color: #4CC38A; margin-right: 14px; transition-property: opacity; transition-duration: 0.4s; }
+.pass-dot.off { opacity: 0.25; }
+.pass-clock { font-size: 34px; color: #4CC38A; letter-spacing: 2px; }
+.dialog .pass { margin: 0 0 24px 0; }
+
+/* tabs / lists --------------------------------------------------------- */
+.tabs { flex-direction: row; margin: 0 50px 18px 50px; border-width: 3px; border-color: var(--gold); border-radius: 46px; padding: 8px; }
+.tab { flex-grow: 1; flex-basis: 0; background-color: rgba(0, 0, 0, 0); color: var(--muted); margin: 0; padding: 18px 0; font-size: 34px; border-radius: 30px; -unity-font-definition: resource("UI/Fonts/Outfit-Regular"); }
+.tab:hover { background-color: rgba(201, 161, 90, 0.12); }
+.tab.active { background-color: var(--orange); color: white; -unity-font-definition: resource("UI/Fonts/Outfit-Bold"); }
+.list { flex-grow: 1; padding: 0 44px; }
+.day-head { color: var(--gold); font-size: 30px; -unity-font-style: bold; margin: 26px 6px 12px; -unity-font-definition: resource("UI/Fonts/Outfit-Bold"); }
+.board-row { flex-direction: row; align-items: center; padding: 26px 34px; margin: 7px 6px; border-radius: 30px; border-width: 2px; border-color: rgba(201, 161, 90, 0.35); background-color: rgba(31, 40, 51, 0.7); }
+.board-row.me { border-color: var(--orange); border-width: 3px; background-color: rgba(242, 106, 33, 0.16); }
+.board-rank { width: 120px; font-size: 44px; color: var(--gold); }
+.board-rank.top { color: var(--orange); }
+.board-name { flex-grow: 1; font-size: 42px; }
+.board-score { font-size: 50px; }
+.empty { -unity-text-align: middle-center; color: var(--muted); margin: 90px 40px; white-space: normal; }
+
+/* overlays ------------------------------------------------------------- */
+.overlay { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(10, 14, 19, 0.78); align-items: center; justify-content: center; }
+.dialog { border-radius: 50px; padding: 56px; margin: 60px; border-width: 3px; border-color: var(--gold); min-width: 720px; }
+.dialog-text { white-space: normal; -unity-text-align: middle-center; margin-bottom: 28px; font-size: 44px; }
+.dialog-buttons Button { margin: 12px 10px; }
+.spinner { width: 110px; height: 110px; border-radius: 55px; border-width: 11px; border-color: var(--stone-3); border-top-color: var(--orange); margin: 30px; align-self: center; }
+
+/* Tamil: no wide tracking, keep tiles on one line */
+.lang-ta .btn-play { letter-spacing: 0; font-size: 64px; }
+.lang-ta .tiles Button { font-size: 32px; white-space: nowrap; padding-left: 6px; padding-right: 6px; }

@@ -30,7 +30,7 @@ export class AuthGuard implements CanActivate {
     const header: string = req.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
     if (!token) throw new UnauthorizedException({ code: 'NO_TOKEN' });
-    let payload: { sub: string; role: AuthUser['role'] };
+    let payload: { sub: string; role: AuthUser['role']; adm?: boolean };
     try {
       payload = await this.jwt.verifyAsync(token);
     } catch {
@@ -39,6 +39,8 @@ export class AuthGuard implements CanActivate {
     req.user = { id: payload.sub, role: payload.role } satisfies AuthUser;
 
     if (this.reflector.getAllAndOverride<boolean>(ADMIN, targets)) {
+      // only a panel sign-in (phone + ADMIN_PASSWORD) opens admin routes; a game sign-in has no OTP
+      if (!payload.adm) throw new ForbiddenException({ code: 'ADMIN_LOGIN_NEEDED' });
       const [u] = await this.db.select({ role: users.role }).from(users).where(eq(users.id, payload.sub));
       if (u?.role !== 'admin') throw new ForbiddenException({ code: 'ADMIN_ONLY' });
       req.user.role = 'admin';

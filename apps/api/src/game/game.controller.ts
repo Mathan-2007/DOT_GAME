@@ -10,9 +10,9 @@ import { Clock, istDay, istWeek } from '../common/time';
 
 const Pick = z.object({ i: z.number().int().min(0), tMs: z.number().min(0), lane: z.number().int().min(0).max(2) });
 const EndRun = z.object({
-  durationMs: z.number().positive().max(60 * 60 * 1000),
-  pickups: z.array(Pick).max(100),
-  coins: z.array(Pick).max(5000),
+  durationMs: z.number().positive().max(61 * 60 * 1000),
+  pickups: z.array(Pick).max(1000),
+  coins: z.array(Pick).max(20000),
 });
 
 @Controller()

@@ -1,17 +1,19 @@
-import { Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { and, count, desc, eq, ilike, isNotNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, ilike, isNotNull, isNull, gt, sql } from 'drizzle-orm';
 import { AdminOnly, AuthUser, CurrentUser } from '../auth/auth.guard';
 import { ZodPipe } from '../common/zod.pipe';
 import { VouchersService } from '../vouchers/vouchers.service';
 import { ConfigService, REWARDS } from '../game/config.service';
 import { PrizeService } from '../game/prize.service';
 import { DB, DB_TOKEN } from '../db/db.module';
-import { dailyEntries, refreshTokens, runs, users, vouchers } from '../db/schema';
-import { Clock, istDay, istWeek, previousWeek } from '../common/time';
+import { dailyEntries, refreshTokens, runs, users, vouchers, weeklyCoins } from '../db/schema';
+import { Clock, istDay, istDayStart, istWeek, previousWeek } from '../common/time';
 import { AuditService } from '../common/audit.service';
 
 const Token = z.object({ token: z.string().min(10).max(200), item: z.string().optional() });
+const Give = z.object({ item: z.string().max(40).optional() });
+const Uuid = z.string().uuid();
 const UserPatch = z.object({
   role: z.enum(['customer', 'admin']).optional(),
   resetDevice: z.boolean().optional(),
@@ -42,6 +44,37 @@ export class AdminController {
     return this.vouchers.redeem(b.token, u.id, b.item);
   }
 
+  /** Who is signed in to the admin panel. */
+  @Get('me')
+  async me(@CurrentUser() u: AuthUser) {
+    const [row] = await this.db.select({ id: users.id, name: users.name, phone: users.phone }).from(users).where(eq(users.id, u.id));
+    return { ...row, role: 'admin' };
+  }
+
+  /** Counter: type 4+ digits of the customer's phone, see their vouchers. */
+  @Get('customers')
+  customers(@Query('phone') phone = '') {
+    return this.vouchers.findByPhone(phone);
+  }
+
+  /** Counter: everyone with a voucher ready to give now (soonest expiry first). */
+  @Get('vouchers/eligible')
+  eligible() {
+    return this.vouchers.eligible();
+  }
+
+  /** Counter: give the reward. Weekly prizes need `item` (what the customer picked). */
+  @Post('vouchers/:id/give')
+  give(@CurrentUser() u: AuthUser, @Param('id', new ZodPipe(Uuid)) id: string, @Body(new ZodPipe(Give)) b: z.infer<typeof Give>) {
+    return this.vouchers.redeemById(id, u.id, b.item);
+  }
+
+  /** Counter: everything handed over today (IST). */
+  @Get('vouchers/given')
+  given() {
+    return this.vouchers.given(istDayStart(istDay(this.clock.now())));
+  }
+
   @Get('stats/today')
   async stats() {
     const day = istDay(this.clock.now());
@@ -52,9 +85,12 @@ export class AdminController {
       runs: await one(this.db.select({ n: count() }).from(runs).where(eq(runs.day, day))),
       rejectedRuns: await one(this.db.select({ n: count() }).from(runs).where(and(eq(runs.day, day), eq(runs.status, 'rejected')))),
       vouchersIssued: await one(this.db.select({ n: count() }).from(vouchers).where(eq(vouchers.day, day))),
-      vouchersRedeemed: await one(
-        this.db.select({ n: count() }).from(vouchers).where(and(isNotNull(vouchers.redeemedAt), sql`${vouchers.redeemedAt} >= now() - interval '1 day'`)),
+      vouchersRedeemed: await one(this.db.select({ n: count() }).from(vouchers).where(gte(vouchers.redeemedAt, istDayStart(day)))),
+      vouchersActive: await one(
+        this.db.select({ n: count() }).from(vouchers).where(and(isNull(vouchers.redeemedAt), gt(vouchers.expiresAt, this.clock.now()))),
       ),
+      newPlayers: await one(this.db.select({ n: count() }).from(users).where(gte(users.createdAt, istDayStart(day)))),
+      totalPlayers: await one(this.db.select({ n: count() }).from(users)),
       freeShawarmas: {
         used: await one(this.db.select({ n: count() }).from(vouchers).where(and(eq(vouchers.day, day), eq(vouchers.free, true)))),
         cap: REWARDS.freeDailyCap,
@@ -63,17 +99,52 @@ export class AdminController {
   }
 
   @Get('users')
-  async users(@Query('phone') phone?: string) {
+  async users(@Query('phone') phone?: string, @Query('q') q?: string) {
+    const text = (q ?? phone ?? '').trim().slice(0, 40);
+    const digits = text.replace(/\D/g, '');
     return this.db
       .select({ id: users.id, phone: users.phone, name: users.name, role: users.role, flagged: users.flagged, hasDevice: isNotNull(users.deviceId), createdAt: users.createdAt })
       .from(users)
-      .where(phone ? ilike(users.phone, `%${phone.replace(/\D/g, '')}%`) : undefined)
+      .where(!text ? undefined : digits.length >= 3 ? ilike(users.phone, `%${digits}%`) : ilike(users.name, `%${text.replace(/[%_\\]/g, '')}%`))
       .orderBy(desc(users.createdAt))
       .limit(50);
   }
 
+  /** One player: today, this week, vouchers, last runs. */
+  @Get('users/:id')
+  async user(@Param('id', new ZodPipe(Uuid)) id: string) {
+    const [u] = await this.db.select().from(users).where(eq(users.id, id));
+    if (!u) throw new NotFoundException({ code: 'USER_NOT_FOUND' });
+    const now = this.clock.now();
+    const day = istDay(now);
+    const week = istWeek(now);
+    const [entry] = await this.db.select().from(dailyEntries).where(and(eq(dailyEntries.userId, id), eq(dailyEntries.day, day)));
+    const [wc] = await this.db.select().from(weeklyCoins).where(and(eq(weeklyCoins.userId, id), eq(weeklyCoins.week, week)));
+    const lastRuns = await this.db
+      .select({ id: runs.id, day: runs.day, startedAt: runs.startedAt, durationMs: runs.durationMs, score: runs.score, coins: runs.coins, status: runs.status, rejectReason: runs.rejectReason })
+      .from(runs)
+      .where(eq(runs.userId, id))
+      .orderBy(desc(runs.startedAt))
+      .limit(15);
+    const found = await this.vouchers.findByPhone(u.phone);
+    return {
+      id: u.id,
+      phone: u.phone,
+      name: u.name,
+      role: u.role,
+      flagged: u.flagged,
+      hasDevice: u.deviceId !== null,
+      createdAt: u.createdAt,
+      today: { livesUsed: entry?.livesUsed ?? 0, best: entry?.bestScore ?? 0, locked: !!entry?.lockedAt, coins: entry?.coins ?? 0 },
+      weekCoins: wc?.coins ?? 0,
+      runs: lastRuns,
+      vouchers: found.find((f) => f.id === u.id)?.vouchers ?? [],
+    };
+  }
+
   @Patch('users/:id')
-  async patchUser(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(UserPatch)) b: z.infer<typeof UserPatch>) {
+  async patchUser(@CurrentUser() u: AuthUser, @Param('id', new ZodPipe(Uuid)) id: string, @Body(new ZodPipe(UserPatch)) b: z.infer<typeof UserPatch>) {
+    if (b.role === 'customer' && id === u.id) throw new BadRequestException({ code: 'CANNOT_DEMOTE_SELF' });
     const set: Partial<typeof users.$inferInsert> = {};
     if (b.role) set.role = b.role;
     if (b.flagged !== undefined) set.flagged = b.flagged;
@@ -87,7 +158,58 @@ export class AdminController {
 
   @Get('runs/rejected')
   rejected() {
-    return this.db.select().from(runs).where(eq(runs.status, 'rejected')).orderBy(desc(runs.endedAt)).limit(50);
+    return this.db
+      .select({
+        id: runs.id, day: runs.day, endedAt: runs.endedAt, durationMs: runs.durationMs, rejectReason: runs.rejectReason,
+        userId: users.id, name: users.name, phone: users.phone, flagged: users.flagged,
+      })
+      .from(runs)
+      .innerJoin(users, eq(users.id, runs.userId))
+      .where(eq(runs.status, 'rejected'))
+      .orderBy(desc(runs.endedAt))
+      .limit(50);
+  }
+
+  /**
+   * How far players get: scores of valid runs in the last `days` days (default 7).
+   * Used to tune difficulty so most players stop by 53.
+   */
+  @Get('stats/scores')
+  async scores(@Query('days') daysQ?: string) {
+    const days = Math.min(Math.max(Number(daysQ) || 7, 1), 90);
+    const since = new Date(this.clock.now().getTime() - days * 864e5);
+    const res = await this.db.execute(sql`
+      select count(*)::int as runs,
+             coalesce(percentile_cont(0.5) within group (order by score), 0)::float as median,
+             coalesce(percentile_cont(0.9) within group (order by score), 0)::float as p90,
+             coalesce(max(score), 0)::int as best,
+             coalesce(avg(score), 0)::float as average,
+             count(*) filter (where score > 53)::int as over53,
+             coalesce(avg(least(score, ${REWARDS.price})), 0)::float as "avgOff"
+      from runs where status = 'valid' and ended_at >= ${since}`);
+    const buckets = await this.db.execute(sql`
+      select least(score / 10, 6)::int as b, count(*)::int as n
+      from runs where status = 'valid' and ended_at >= ${since} group by 1 order by 1`);
+    const row = res.rows[0] as any;
+    const counts = Array(7).fill(0);
+    for (const r of buckets.rows as any[]) counts[r.b] = r.n;
+    return {
+      days,
+      runs: row.runs,
+      median: Math.round(row.median),
+      p90: Math.round(row.p90),
+      best: row.best,
+      average: Math.round(row.average * 10) / 10,
+      over53: row.over53,
+      avgOff: Math.round(row.avgOff),
+      buckets: counts.map((n, i) => ({ label: i < 6 ? `${i * 10}-${i * 10 + 9}` : '60+', n })),
+    };
+  }
+
+  /** Reward rules and weekly prize items, for the counter screen. */
+  @Get('rewards')
+  rewards() {
+    return REWARDS;
   }
 
   @Get('config')

@@ -6,17 +6,36 @@ import { gameConfigs } from '../db/schema';
 
 /** Reward rules. Edit here (or move into the DB config later). */
 export const REWARDS = {
-  tiers: [
-    { min: 50, reward: '1 free shawarma', free: true },
-    { min: 40, reward: '₹30 off', free: false },
-    { min: 30, reward: '₹20 off', free: false },
-    { min: 20, reward: '₹10 off', free: false },
-  ],
-  /** free shawarmas per day, shop-wide; after that a 50+ score gets the next tier */
+  /** shawarma price in ₹ */
+  price: 99,
+  /** what one shawarma costs the shop to make, ₹ (shown in the admin panel) */
+  cost: 35,
+  /** ₹ off the price for every shawarma in the day's best run: 10 shawarmas = pay ₹89 */
+  perShawarma: 1,
+  /** best run worth the full price = 1 free shawarma; at most this many a day, shop-wide */
   freeDailyCap: 5,
   scoreVoucherHours: 12,
   weekly: { top: 3, reward: 'Any 1 item', validHours: 48, items: ['Shawarma', 'BBQ', 'Loaded fries', 'Juice', 'Ice cream'] },
 };
+
+/** The day's reward for a best score. `freeLeft` = free shawarmas still allowed today. */
+export function scoreReward(score: number, freeLeft: boolean): { reward: string; free: boolean; off: number } | null {
+  if (score <= 0) return null;
+  const off = Math.min(score * REWARDS.perShawarma, REWARDS.price);
+  if (off >= REWARDS.price) {
+    // free shawarma, or (daily free limit reached) everything but ₹1
+    return freeLeft ? { reward: '1 free shawarma', free: true, off } : { reward: `₹${REWARDS.price - 1} off`, free: false, off: REWARDS.price - 1 };
+  }
+  return { reward: `₹${off} off`, free: false, off };
+}
+
+/** What the customer still pays for a shawarma with this voucher (null for weekly prizes). */
+export function payFor(kind: string, reward: string, free: boolean): number | null {
+  if (kind !== 'score') return null;
+  if (free) return 0;
+  const m = /₹(\d+) off/.exec(reward);
+  return m ? Math.max(0, REWARDS.price - Number(m[1])) : null;
+}
 
 @Injectable()
 export class ConfigService {

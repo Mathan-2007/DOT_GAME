@@ -1,5 +1,6 @@
 // Applies the Part 2 step 1 project settings on every editor load (idempotent):
-// - Android: IL2CPP, ARM64 + ARMv7, min API 26
+// - Android: IL2CPP, ARM64 + ARMv7, min API 26, portrait, ASTC, app id com.dotboard.runner,
+//   HTTP allowed (dev API on Wi-Fi; Part 4 = HTTPS only)
 // - Fixed timestep 1/60 s (runner core, step 2)
 // - URP: a mobile-tuned pipeline asset at Assets/Settings/URP-Mobile.asset,
 //   used by Graphics settings and every Quality level.
@@ -67,6 +68,54 @@ namespace DotBoard.EditorTools
             if (PlayerSettings.colorSpace != ColorSpace.Linear)
             {
                 PlayerSettings.colorSpace = ColorSpace.Linear;
+                changed = true;
+            }
+
+            // App icon: the wrap from the shop banner on stone (Assets/Art/AppIcon.png, made by Tools~/make_logo.py).
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/AppIcon.png");
+            if (icon != null)
+            {
+                var current = PlayerSettings.GetIcons(NamedBuildTarget.Unknown, IconKind.Any);
+                if (current.Length == 0 || current[0] != icon)
+                {
+                    PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+                    changed = true;
+                }
+            }
+            if (PlayerSettings.SplashScreen.backgroundColor != new Color32(0x17, 0x1E, 0x27, 0xFF))
+            {
+                PlayerSettings.SplashScreen.backgroundColor = new Color32(0x17, 0x1E, 0x27, 0xFF);
+                changed = true;
+            }
+
+            // Identity: only replaces Unity's placeholders, so a name set by hand is kept.
+            if (PlayerSettings.companyName == "DefaultCompany") { PlayerSettings.companyName = "Dot Board"; changed = true; }
+            if (PlayerSettings.productName == "game-unity" || PlayerSettings.productName == "Dot Board Runner") { PlayerSettings.productName = "Dot Board"; changed = true; }
+            if (PlayerSettings.GetApplicationIdentifier(android).StartsWith("com.DefaultCompany"))
+            {
+                PlayerSettings.SetApplicationIdentifier(android, "com.dotboard.runner");
+                changed = true;
+            }
+
+            // Portrait only: the game is built for one-thumb play.
+            if (PlayerSettings.defaultInterfaceOrientation != UIOrientation.Portrait)
+            {
+                PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
+                changed = true;
+            }
+
+            // Until the HTTPS deploy (Part 4) the phone talks to the dev API over plain HTTP on Wi-Fi.
+            // Part 4: switch this to NotAllowed.
+            if (PlayerSettings.insecureHttpOption != InsecureHttpOption.AlwaysAllowed)
+            {
+                PlayerSettings.insecureHttpOption = InsecureHttpOption.AlwaysAllowed;
+                changed = true;
+            }
+
+            // ASTC textures: supported by every ARM64 GPU, smaller + better than ETC2.
+            if (EditorUserBuildSettings.androidBuildSubtarget != MobileTextureSubtarget.ASTC)
+            {
+                EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC;
                 changed = true;
             }
 

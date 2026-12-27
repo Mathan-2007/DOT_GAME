@@ -5,15 +5,17 @@
   "description": "Dot Board Runner: shawarma endless-runner reward game (monorepo)",
   "workspaces": [
     "packages/*",
-    "apps/api"
+    "apps/api",
+    "apps/admin"
   ],
   "scripts": {
-    "build": "npm run build -w @dotboard/sim && npm run build -w @dotboard/api",
+    "build": "npm run build -w @dotboard/sim && npm run build -w @dotboard/api && npm run build -w @dotboard/admin",
     "test": "npm run build -w @dotboard/sim && npm test -w @dotboard/sim && npm test -w @dotboard/api",
     "dev": "npm run build -w @dotboard/sim && npm run dev -w @dotboard/api",
     "db:up": "docker compose up -d db",
     "db:migrate": "npm run db:migrate -w @dotboard/api",
-    "vectors": "npm run build -w @dotboard/sim && node packages/sim/dist/make-vectors.js"
+    "vectors": "npm run build -w @dotboard/sim && node packages/sim/dist/make-vectors.js",
+    "admin": "npm run dev -w @dotboard/admin"
   },
   "engines": {
     "node": ">=20"

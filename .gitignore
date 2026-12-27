@@ -17,3 +17,7 @@ apps/game-unity/*.csproj
 apps/game-unity/*.sln
 apps/game-unity/.vs/
 apps/game-unity/*.slnx
+apps/game-unity/Assets/_Recovery/
+apps/game-unity/Assets/_Recovery.meta
+# Android signing key (never commit; back it up)
+apps/game-unity/Signing/

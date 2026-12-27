@@ -23,7 +23,7 @@
    "firstAt": 0,
    "gapBase": 4.6,
    "gapPerShawarma": 0.21,
-   "max": 56,
+   "max": 1000,
    "leadFraction": 0.45
   },
   "coins": {
@@ -35,7 +35,7 @@
   "validation": {
    "timeTolMs": 350,
    "durationSlackMs": 2000,
-   "maxRunMs": 900000
+   "maxRunMs": 3600000
   }
  },
  "rng": [

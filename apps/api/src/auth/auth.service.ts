@@ -1,7 +1,7 @@
-import { ConflictException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { and, eq, isNull } from 'drizzle-orm';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { DB, DB_TOKEN } from '../db/db.module';
 import { refreshTokens, users } from '../db/schema';
 import { Clock } from '../common/time';
@@ -41,6 +41,43 @@ export class AuthService {
       throw new ConflictException({ code: 'DEVICE_MISMATCH', message: 'This number is linked to another phone. Ask at the counter to move it.' });
     }
     return this.issue(user.id, user.role, deviceId, user.name);
+  }
+
+  /**
+   * Admin panel sign-in: admin phone + that admin's Staff ID (their password).
+   * Staff IDs live in .env, ADMIN_LOGINS="phone:StaffId,phone:StaffId" (never in code).
+   * Optional ADMIN_PASSWORD = one shared password for any other admin (role admin in the DB).
+   * Separate from the game's no-OTP sign-in because the panel can give rewards away.
+   * The session lasts 12 hours (one shop day); then it asks again.
+   */
+  async adminLogin(phone: string, password: string) {
+    const logins = new Map(
+      (process.env.ADMIN_LOGINS ?? '')
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .map((p) => [p.slice(0, p.indexOf(':')).trim(), p.slice(p.indexOf(':') + 1)] as [string, string])
+        .filter(([ph, pw]) => /^\d{10}$/.test(ph) && pw.length >= 8),
+    );
+    const shared = process.env.ADMIN_PASSWORD ?? '';
+    const sharedOk = shared.length >= 8 && !shared.startsWith('change-me');
+    if (!logins.size && !sharedOk) throw new ForbiddenException({ code: 'ADMIN_LOGIN_DISABLED' });
+
+    const same = (a: string, b: string) => timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
+    let [user] = await this.db.select().from(users).where(eq(users.phone, phone));
+    const own = logins.get(phone);
+    // a phone with its own Staff ID must use it; others may use the shared password if they are admins
+    const ok = own !== undefined ? same(password, own) : sharedOk && !!user && user.role === 'admin' && same(password, shared);
+    if (!ok) {
+      await this.audit.log(user?.id ?? null, 'admin.login_failed', phone.slice(-4));
+      throw new UnauthorizedException({ code: 'ADMIN_LOGIN_FAILED' });
+    }
+    // Staff ID phone that has not played yet: create the account (the device binds later in the game)
+    if (!user) [user] = await this.db.insert(users).values({ phone, name: password.split('@')[0].slice(0, 20) || 'Admin', role: 'admin' }).returning();
+    else if (user.role !== 'admin') [user] = await this.db.update(users).set({ role: 'admin' }).where(eq(users.id, user.id)).returning();
+    await this.audit.log(user.id, 'admin.login', user.id);
+    const accessToken = await this.jwt.signAsync({ sub: user.id, role: 'admin', adm: true }, { expiresIn: '12h' });
+    return { accessToken, user: { id: user.id, name: user.name, phone: user.phone, role: 'admin' as const } };
   }
 
   async refresh(token: string) {

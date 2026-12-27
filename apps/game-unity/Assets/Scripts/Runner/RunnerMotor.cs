@@ -64,6 +64,15 @@ namespace DotBoard.Runner
         public bool Rolling { get; private set; }
         public double Speed => Curves.SpeedAt(RunTime, cfg);
 
+        // When each move last started (run seconds; -1 = never). Used for near-miss detection.
+        public int PreviousLane { get; private set; } = 1;
+        public double LastLaneChangeAt { get; private set; } = -1;
+        public double LastJumpAt { get; private set; } = -1;
+        public double LastRollAt { get; private set; } = -1;
+
+        /// <summary>Lane whose centre is nearest the runner right now (what collisions and pickups use).</summary>
+        public int LaneAtX => X < (LaneX[0] + LaneX[1]) / 2 ? 0 : X > (LaneX[1] + LaneX[2]) / 2 ? 2 : 1;
+
         // lane change
         double laneFromX, laneT = LaneChangeTime;
         // jump
@@ -80,6 +89,7 @@ namespace DotBoard.Runner
             Lane = 1; X = LaneX[1]; laneFromX = X; laneT = LaneChangeTime;
             Y = 0; Airborne = false; jumpT = 0; slamming = false; rollOnLand = false;
             Rolling = false; rollLeft = 0;
+            PreviousLane = 1; LastLaneChangeAt = LastJumpAt = LastRollAt = -1;
             Z = Curves.DistAt(0, cfg);
         }
 
@@ -88,33 +98,40 @@ namespace DotBoard.Runner
         /// <summary>Freeze in place (crash, pause). Step() does nothing until Begin().</summary>
         public void Stop() { Running = false; }
 
-        /// <summary>Apply one player action. Call before Step() for the step it belongs to.</summary>
-        public void Apply(RunnerAction a)
+        /// <summary>Apply one player action. Call before Step() for the step it belongs to.
+        /// Returns false when the action did nothing (edge of the track, double jump, not running).</summary>
+        public bool Apply(RunnerAction a)
         {
-            if (!Running) return;
+            if (!Running) return false;
             switch (a)
             {
-                case RunnerAction.Left: ChangeLane(-1); break;
-                case RunnerAction.Right: ChangeLane(+1); break;
+                case RunnerAction.Left: return ChangeLane(-1);
+                case RunnerAction.Right: return ChangeLane(+1);
                 case RunnerAction.Jump:
-                    if (Airborne) break;           // no double jump
+                    if (Airborne) return false;    // no double jump
                     Rolling = false; rollLeft = 0; // jump cancels a roll
                     Airborne = true; jumpT = 0; slamming = false; rollOnLand = false;
-                    break;
+                    LastJumpAt = RunTime;
+                    return true;
                 case RunnerAction.Roll:
-                    if (Airborne) { slamming = true; rollOnLand = true; break; }
+                    if (Airborne) { if (slamming) return false; slamming = true; rollOnLand = true; LastRollAt = RunTime; return true; }
                     Rolling = true; rollLeft = RollTime; // rolling again restarts the timer
-                    break;
+                    LastRollAt = RunTime;
+                    return true;
             }
+            return false;
         }
 
-        void ChangeLane(int dir)
+        bool ChangeLane(int dir)
         {
             int target = Lane + dir;
-            if (target < 0 || target > 2) return; // edge: ignore (bump feedback is a later step)
+            if (target < 0 || target > 2) return false; // edge of the track
+            PreviousLane = LaneAtX;
             Lane = target;
             laneFromX = X;   // retarget from where we are, so quick double swipes chain smoothly
             laneT = 0;
+            LastLaneChangeAt = RunTime;
+            return true;
         }
 
         /// <summary>Advance exactly one fixed step (1/60 s).</summary>

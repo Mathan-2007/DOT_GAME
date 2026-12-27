@@ -11,7 +11,8 @@ namespace DotBoard.Sim
 
     [Serializable] public class SpeedCfg { public double @base = 12, gain = 15, tau = 80, drift = 0.006; }
     [Serializable] public class DensityCfg { public double tau = 80, twoLaneBase = 0.1, twoLaneGain = 0.5, tripleGain = 0.35, rowGapBase = 1.25, rowGapGain = 0.5, truckExtra = 6, truckLen = 9; }
-    [Serializable] public class ShawarmaCfg { public double firstAt = 0, gapBase = 4.6, gapPerShawarma = 0.21, leadFraction = 0.45; public int max = 56; }
+    [Serializable] public class ShawarmaCfg { public double firstAt = 0, gapBase = 4.6, gapPerShawarma = 0.21, leadFraction = 0.45; public int max = 1000; }
+    [Serializable] public class ValidationCfg { public double timeTolMs = 350, durationSlackMs = 2000, maxRunMs = 60 * 60 * 1000; }
     [Serializable] public class CoinsCfg { public double chance = 0.55, spacing = 2.4; public int perRow = 5, dailyCap = 400; }
 
     /// <summary>Same shape as the server's GameConfig JSON (from POST /runs/start).</summary>
@@ -25,6 +26,7 @@ namespace DotBoard.Sim
         public DensityCfg density = new DensityCfg();
         public ShawarmaCfg shawarma = new ShawarmaCfg();
         public CoinsCfg coins = new CoinsCfg();
+        public ValidationCfg validation = new ValidationCfg();
     }
 
     /// <summary>mulberry32 - bit-for-bit the same as the TypeScript version.</summary>

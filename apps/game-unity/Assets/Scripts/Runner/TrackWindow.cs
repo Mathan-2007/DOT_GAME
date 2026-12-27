@@ -1,0 +1,90 @@
+// Decides which rows, coins and shawarmas of the Level are "live" around the runner.
+// Pure C# (no UnityEngine) so it can be tested over whole runs outside the editor.
+//
+// Every Advance(z): Level.Ensure(z + Ahead), spawn everything with item.z <= z + Ahead,
+// despawn everything that is more than Behind metres behind the runner.
+// The Level lists are append-only and sorted by z, so live items are always a contiguous
+// index range [tail, head): the view can keep them in fixed ring buffers (no allocation).
+using DotBoard.Sim;
+
+namespace DotBoard.Runner
+{
+    /// <summary>Receives spawn/despawn calls. Implemented by the Unity track view (and by tests).</summary>
+    public interface ITrackView
+    {
+        void SpawnRow(int index, in Row row);
+        void DespawnRow(int index);
+        void SpawnCoin(in Item coin);
+        void DespawnCoin(int index);
+        void SpawnShawarma(in Item shawarma);
+        void DespawnShawarma(int index);
+    }
+
+    /// <summary>
+    /// Pool sizes, about 2x the peak of a 15-minute run with the default config
+    /// (measured: low 12, bar 12, truck 8, rows 9, coins 30, shawarmas 2).
+    /// TrackWindowTests proves whole runs fit. If an admin config packs the track denser,
+    /// the view skips what does not fit (and logs once) instead of allocating mid-run.
+    /// </summary>
+    public static class TrackBudget
+    {
+        public const int Chunks = 20;          // road chunks (README: pool 20)
+        public const double ChunkLength = 10;  // m -> 200 m of road
+        public const int Rows = 16;            // live rows (ring size)
+        public const int Low = 24, Bar = 24, Truck = 16;
+        public const int Coins = 64;           // live coins (ring size)
+        public const int Shawarmas = 4;        // live shawarmas (ring size)
+    }
+
+    public sealed class TrackWindow
+    {
+        public const double Ahead = 120;   // README: Level.Ensure(distance + 120)
+        public const double Behind = 15;   // keep things briefly after passing (camera sits behind)
+
+        public Level Level { get; }
+        readonly GameConfig cfg;
+        readonly ITrackView view;
+        int rowTail, rowHead, coinTail, coinHead, shawTail, shawHead;
+
+        public int LiveRows => rowHead - rowTail;
+        public int LiveCoins => coinHead - coinTail;
+        public int LiveShawarmas => shawHead - shawTail;
+
+        public TrackWindow(int seed, GameConfig config, ITrackView view) : this(new Level(seed, config), config, view) { }
+
+        /// <summary>Share the Level with the RunSession so rules and visuals use the same track.</summary>
+        public TrackWindow(Level level, GameConfig config, ITrackView view)
+        {
+            cfg = config;
+            this.view = view;
+            Level = level;
+        }
+
+        public void Advance(double z)
+        {
+            double ahead = z + Ahead, behind = z - Behind;
+            Level.Ensure(ahead);
+
+            var rows = Level.Rows;
+            // A row's obstacles end at most truckLen past its z (trucks are the longest).
+            while (rowTail < rowHead && rows[rowTail].z + cfg.density.truckLen < behind) view.DespawnRow(rowTail++);
+            while (rowHead < rows.Count && rows[rowHead].z <= ahead) { var r = rows[rowHead]; view.SpawnRow(rowHead++, r); }
+
+            var coins = Level.Coins;
+            while (coinTail < coinHead && coins[coinTail].z < behind) view.DespawnCoin(coinTail++);
+            while (coinHead < coins.Count && coins[coinHead].z <= ahead) { var c = coins[coinHead++]; view.SpawnCoin(c); }
+
+            var shaw = Level.Shawarmas;
+            while (shawTail < shawHead && shaw[shawTail].z < behind) view.DespawnShawarma(shawTail++);
+            while (shawHead < shaw.Count && shaw[shawHead].z <= ahead) { var s = shaw[shawHead++]; view.SpawnShawarma(s); }
+        }
+
+        /// <summary>Despawn everything (run over / restart).</summary>
+        public void Clear()
+        {
+            while (rowTail < rowHead) view.DespawnRow(rowTail++);
+            while (coinTail < coinHead) view.DespawnCoin(coinTail++);
+            while (shawTail < shawHead) view.DespawnShawarma(shawTail++);
+        }
+    }
+}

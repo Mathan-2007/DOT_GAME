@@ -1,0 +1,78 @@
+// Hosts every screen on one UIDocument and switches between them.
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.TextCore.Text;
+using UnityEngine.UIElements;
+
+namespace DotBoard.Game.UI
+{
+    [RequireComponent(typeof(UIDocument))]
+    public sealed class AppUI : MonoBehaviour
+    {
+        public LoginScreen Login { get; private set; }
+        public HomeScreen Home { get; private set; }
+        public HudScreen Hud { get; private set; }
+        public RunOverScreen RunOver { get; private set; }
+        public ResultScreen Result { get; private set; }
+        public WalletScreen Wallet { get; private set; }
+        public RankScreen Rank { get; private set; }
+        public Overlay Overlay { get; private set; }
+        public AppScreen Current { get; private set; }
+
+        [Tooltip("Used if the UI Document lost its Panel Settings (then nothing would be drawn).")]
+        public PanelSettings panelSettings;
+
+        readonly List<AppScreen> screens = new List<AppScreen>();
+
+        public void Build(string serverUrl, bool allowServerEdit)
+        {
+            var doc = GetComponent<UIDocument>();
+            if (doc.panelSettings == null)
+            {
+                if (panelSettings != null) doc.panelSettings = panelSettings;
+                else Debug.LogError("[Dot Board] UI Document has no Panel Settings: run Dot Board > Build Game Scene.");
+            }
+            var root = doc.rootVisualElement;
+            if (root == null) { Debug.LogError("[Dot Board] UI Document has no root (Panel Settings missing)."); return; }
+            root.Clear();
+            var sheet = Resources.Load<StyleSheet>("UI/DotBoard");
+            if (sheet != null) root.styleSheets.Add(sheet);
+            else Debug.LogWarning("[Dot Board] Resources/UI/DotBoard.uss missing");
+
+            // Advanced text = HarfBuzz shaping, needed for Tamil letters to join correctly.
+            root.style.unityTextGenerator = TextGeneratorType.Advanced;
+            var font = Resources.Load<FontAsset>("UI/Fonts/Outfit-Regular");
+            if (font != null) root.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromSDFFont(font));
+            root.style.flexGrow = 1;
+
+            screens.Clear();
+            screens.Add(Login = new LoginScreen(serverUrl, allowServerEdit));
+            screens.Add(Home = new HomeScreen());
+            screens.Add(Hud = new HudScreen());
+            screens.Add(RunOver = new RunOverScreen());
+            screens.Add(Result = new ResultScreen());
+            screens.Add(Wallet = new WalletScreen());
+            screens.Add(Rank = new RankScreen());
+            foreach (var s in screens) root.Add(s);
+            root.Add(Overlay = new Overlay());
+
+            root.EnableInClassList("lang-ta", Loc.Tamil);
+            Loc.Changed -= Relabel;
+            Loc.Changed += Relabel;
+        }
+
+        void OnDestroy() => Loc.Changed -= Relabel;
+
+        void Relabel()
+        {
+            GetComponent<UIDocument>().rootVisualElement?.EnableInClassList("lang-ta", Loc.Tamil);
+            foreach (var s in screens) s.Relabel();
+        }
+
+        public void Show(AppScreen s)
+        {
+            Current = s;
+            foreach (var x in screens) x.SetShown(x == s);
+        }
+    }
+}

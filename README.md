@@ -6,8 +6,8 @@ whole project; you build it part by part in VS Code with Claude Code.
 | Part | What | Status |
 | --- | --- | --- |
 | 1 | `packages/sim` level generator + validator, `apps/api` backend | done, tested |
-| 2 | `apps/game-unity` the real 3D game (Unity) | next |
-| 3 | `apps/admin` counter scanner + dashboard (React) | later |
+| 2 | `apps/game-unity` the real 3D game (Unity) | done, tested |
+| 3 | `apps/admin` counter panel: search phone, give reward, stats, players (React) | done, tested |
 | 4 | Go live: Play Integrity, hosting, APK signing, QR standee | later |
 
 ## 1. Install once (Windows, macOS or Linux)
@@ -22,9 +22,15 @@ whole project; you build it part by part in VS Code with Claude Code.
 npm install
 npm run db:up
 cp apps/api/.env.example apps/api/.env     # put your own phone in ADMIN_PHONES
-npm test                                   # 27 tests should pass
+npm test                                   # sim + API tests should all pass
+npm run build -w @dotboard/admin           # build the counter panel once
 npm run dev                                # http://localhost:3000/health
 ```
+Counter panel: **http://localhost:3000/admin/** (on the shop phone use the PC's Wi-Fi IP,
+e.g. `http://192.168.1.20:3000/admin/`). Sign in with a staff phone + Staff ID from
+`ADMIN_LOGINS` in `apps/api/.env` - or, in the Android app, type the Staff ID in the name
+box. App install page: **http://<PC IP>:3000/download** (serves `apps/game-unity/Builds/DotBoard.apk`). Working on the panel itself: `npm run admin`
+(Vite on :5173, live reload).
 Open `apps/api/requests.http` and click **Send Request** to try the API.
 
 ## 3. Continue with Claude Code
@@ -39,6 +45,7 @@ so every session starts with the full picture.
 | --- | --- | --- | --- |
 | POST | /auth/register | anyone | phone + name + deviceId -> tokens (no OTP) |
 | POST | /auth/refresh | anyone | rotate refresh token |
+| POST | /auth/admin-login | admin | staff phone + Staff ID (ADMIN_LOGINS) -> 12 h panel token (5 tries/min) |
 | GET | /me/today | customer | lives, best, ranks, coins this week, active vouchers |
 | POST | /runs/start | customer | spend a life, get seed + config |
 | POST | /runs/:id/end | customer | send pickups, get verified score |
@@ -46,9 +53,15 @@ so every session starts with the full picture.
 | GET | /leaderboard/shawarma | customer | today's shawarma board |
 | GET | /leaderboard/coins | customer | this week's coin board |
 | GET | /vouchers | customer | wallet |
-| POST | /admin/vouchers/verify | admin | check a scanned QR |
-| POST | /admin/vouchers/redeem | admin | mark used (weekly prize needs `item`) |
+| GET | /admin/me | admin | who is signed in |
+| GET | /admin/customers?phone= | admin | 4+ phone digits -> customers with their vouchers |
+| POST | /admin/vouchers/:id/give | admin | hand over, mark used once (weekly prize needs `item`) |
+| GET | /admin/vouchers/given | admin | everything given today (IST) |
+| GET | /admin/rewards | admin | reward tiers and weekly items |
+| GET | /admin/users/:id | admin | one player: today, week coins, vouchers, last runs |
+| GET | /admin/runs/rejected | admin | rejected runs with player |
+| POST | /admin/vouchers/verify, /redeem | admin | old QR-token flow (kept for compatibility) |
 | GET | /admin/stats/today | admin | players, runs, vouchers, free cap |
-| GET / PATCH | /admin/users | admin | search, role, flag, reset device |
+| GET / PATCH | /admin/users | admin | search name/phone (`q`), role, flag, reset device |
 | GET / PUT | /admin/config | admin | difficulty config (new version) |
 | POST | /admin/weekly/award | admin | run the Sunday prize by hand |
