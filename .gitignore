@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+*.log
+coverage/
+# Unity
+apps/game-unity/[Ll]ibrary/
+apps/game-unity/[Tt]emp/
+apps/game-unity/[Oo]bj/
+apps/game-unity/[Bb]uild/
+apps/game-unity/[Bb]uilds/
+apps/game-unity/[Ll]ogs/
+apps/game-unity/[Uu]ser[Ss]ettings/
+*.keystore
+*.jks

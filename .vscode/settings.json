@@ -1,0 +1,12 @@
+{
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "files.exclude": {
+    "**/node_modules": true,
+    "**/dist": true,
+    "apps/game-unity/Library": true,
+    "apps/game-unity/Temp": true
+  },
+  "[csharp]": { "editor.defaultFormatter": "ms-dotnettools.csharp" }
+}

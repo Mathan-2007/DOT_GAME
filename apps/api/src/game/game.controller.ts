@@ -1,0 +1,63 @@
+import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { GameService } from './game.service';
+import { AuthUser, CurrentUser } from '../auth/auth.guard';
+import { ZodPipe } from '../common/zod.pipe';
+import { IntegrityService } from '../auth/integrity.service';
+import { LeaderboardService } from '../leaderboard/leaderboard.service';
+import { VouchersService } from '../vouchers/vouchers.service';
+import { Clock, istDay, istWeek } from '../common/time';
+
+const Pick = z.object({ i: z.number().int().min(0), tMs: z.number().min(0), lane: z.number().int().min(0).max(2) });
+const EndRun = z.object({
+  durationMs: z.number().positive().max(60 * 60 * 1000),
+  pickups: z.array(Pick).max(100),
+  coins: z.array(Pick).max(5000),
+});
+
+@Controller()
+export class GameController {
+  constructor(
+    private game: GameService,
+    private integrity: IntegrityService,
+    private boards: LeaderboardService,
+    private vouchers: VouchersService,
+    private clock: Clock,
+  ) {}
+
+  @Get('me/today')
+  today(@CurrentUser() u: AuthUser) {
+    return this.game.today(u.id);
+  }
+
+  @Post('runs/start')
+  async start(@CurrentUser() u: AuthUser, @Headers('x-integrity-token') it?: string) {
+    await this.integrity.check(it);
+    return this.game.startRun(u.id);
+  }
+
+  @Post('runs/:id/end')
+  end(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(EndRun)) b: z.infer<typeof EndRun>) {
+    return this.game.endRun(u.id, id, b);
+  }
+
+  @Post('day/lock')
+  lock(@CurrentUser() u: AuthUser) {
+    return this.game.lockDay(u.id);
+  }
+
+  @Get('leaderboard/shawarma')
+  shawarma(@Query('day') day?: string) {
+    return this.boards.shawarma(day ?? istDay(this.clock.now()));
+  }
+
+  @Get('leaderboard/coins')
+  coins(@Query('week') week?: string) {
+    return this.boards.coins(week ?? istWeek(this.clock.now()));
+  }
+
+  @Get('vouchers')
+  wallet(@CurrentUser() u: AuthUser) {
+    return this.vouchers.mine(u.id);
+  }
+}

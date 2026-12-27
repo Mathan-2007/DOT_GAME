@@ -1,0 +1,31 @@
+### Try the API from VS Code (REST Client extension: click "Send Request")
+@host = http://localhost:3000/v1
+
+### 1. Sign up / sign in (no OTP). Copy accessToken into @token below.
+POST {{host}}/auth/register
+Content-Type: application/json
+
+{ "phone": "9876543210", "name": "Mathan", "deviceId": "my-test-device-01" }
+
+###
+@token = paste-access-token-here
+
+### 2. Home screen data
+GET {{host}}/me/today
+Authorization: Bearer {{token}}
+
+### 3. Start a run (spends a life)
+POST {{host}}/runs/start
+Authorization: Bearer {{token}}
+
+### 4. Leaderboards
+GET {{host}}/leaderboard/shawarma
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/leaderboard/coins
+Authorization: Bearer {{token}}
+
+### 5. Admin (phone must be in ADMIN_PHONES)
+GET {{host}}/admin/stats/today
+Authorization: Bearer {{token}}
