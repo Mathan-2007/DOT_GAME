@@ -50,4 +50,13 @@ describe('/download', () => {
     expect(file.status).toBe(302);
     expect(file.headers.location).toBe('https://example.com/releases/latest/download/DotBoard.apk');
   });
+
+  it('prints a poster whose QR points at this server', async () => {
+    const page = await request(app).get('/poster').set('Host', 'shop.example.com');
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('http://shop.example.com/download');
+    expect(page.text).toContain('<svg');
+    const svg = await request(app).get('/download/qr.svg');
+    expect(svg.headers['content-type']).toContain('image/svg+xml');
+  });
 });

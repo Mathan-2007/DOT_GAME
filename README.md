@@ -38,7 +38,7 @@ So the app works outside the shop Wi-Fi. `render.yaml` sets up the API, the admi
 1. render.com -> **New -> Blueprint** -> pick this GitHub repo -> **Apply**.
 2. When asked, fill `ADMIN_PHONES` and `ADMIN_LOGINS` (same values as your local `apps/api/.env`).
 3. When it is live you get a URL like `https://dotboard-api.onrender.com`:
-   panel at `/admin/`, install page at `/download`, health at `/health`.
+   panel at `/admin/`, install page at `/download`, printable QR poster at `/poster`, health at `/health`.
 4. Build the APK with that URL first: `DOTBOARD_API_URLS="https://dotboard-api.onrender.com,http://<wifi-ip>:3000"`.
 5. Upload the APK as a GitHub release asset named `DotBoard.apk`; `/download` on Render links to the latest one.
 

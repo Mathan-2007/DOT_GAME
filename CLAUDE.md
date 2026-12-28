@@ -81,7 +81,7 @@ npm run db:generate -w @dotboard/api   # after editing apps/api/src/db/schema.ts
 2. DONE  Part 2 - Unity client: see `apps/game-unity/README.md`.
 3. DONE  Part 3 - Admin panel (React): phone search + Give, today's stats, players, config.
 4. NEXT  Part 4 - Production: Play Integrity, HTTPS deploy (Mumbai region), backups,
-         Crashlytics, QR poster for the install page. (Done early: signed APK via
+         Crashlytics. (Done early: printable QR poster at /poster, signed APK via
          Dot Board > Build APK, /download page, staff login in the app, render.yaml
          for a Render deploy with APK_URL -> GitHub release.)
 Known gap: the server checks pickups, not obstacle hits. Part 4 option: send the

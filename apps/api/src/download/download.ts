@@ -1,9 +1,12 @@
+// GET /poster          -> printable A4 shop poster with a QR code to this server's /download
+// GET /download/qr.svg  -> just the QR code
 // GET /download        -> install page (logo, button, steps in English + Tamil)
 // GET /download/DotBoard.apk -> the signed APK (APK_PATH, default apps/game-unity/Builds/DotBoard.apk)
 //   or, on a cloud server without the file, a redirect to APK_URL (e.g. a GitHub release asset)
 import type { Express, Request, Response } from 'express';
 import { existsSync, statSync } from 'fs';
 import { join } from 'path';
+import QRCode from 'qrcode';
 
 export function mountDownload(app: Express, root: string) {
   const apk = process.env.APK_PATH ?? join(root, '..', '..', 'game-unity', 'Builds', 'DotBoard.apk');
@@ -13,6 +16,18 @@ export function mountDownload(app: Express, root: string) {
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
     res.setHeader('Cache-Control', 'no-cache');
     res.download(apk, 'DotBoard.apk');
+  });
+  // the QR always points at the server it was printed from (https on Render via trust proxy)
+  const installUrl = (req: Request) => process.env.PUBLIC_URL?.replace(/\/$/, '') ?? `${req.protocol}://${req.get('host')}`;
+  const qr = (url: string) => QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#171E27', light: '#FFFFFF' } });
+  app.get('/download/qr.svg', async (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'image/svg+xml');
+    res.send(await qr(installUrl(req) + '/download'));
+  });
+  app.get('/poster', async (req: Request, res: Response) => {
+    const url = installUrl(req) + '/download';
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(poster(url, await qr(url)));
   });
   app.get(['/download', '/download/'], (_req: Request, res: Response) => {
     const st = existsSync(apk) ? statSync(apk) : null;
@@ -61,4 +76,48 @@ footer{text-align:center;font-size:13px;opacity:.7;margin:18px 0}
 </div>
 <footer>3 runs a day · every shawarma = ₹1 off · show your code at the counter</footer>
 </main></body></html>`;
+}
+
+function poster(url: string, svg: string) {
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dot Board poster</title><link rel="icon" href="/admin/favicon.png">
+<style>
+@font-face{font-family:Outfit;src:url(/admin/fonts/Outfit-Regular.ttf)}
+@font-face{font-family:Outfit;font-weight:700;src:url(/admin/fonts/Outfit-Bold.ttf)}
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;background:#9aa1a9;font-family:Outfit,system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sheet{width:210mm;height:297mm;margin:10mm auto;background:#171E27 url(/admin/stone.png);color:#F6F1E7;padding:12mm;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 4px 20px #0006}
+.banner{width:100%;border-radius:6mm;border:1.2mm solid #D9A93A}
+h1{font-size:19mm;line-height:1;margin:9mm 0 2mm;font-weight:700}
+h1 .o{color:#F26A21}
+.tag{font-size:7mm;margin:0;color:#D9A93A;font-weight:700}
+.qr{background:#fff;border-radius:6mm;padding:5mm;margin:8mm 0 4mm;width:92mm;height:92mm;border:1.6mm solid #F26A21}
+.qr svg{width:100%;height:100%;display:block}
+.scan{font-size:9mm;font-weight:700;margin:0}
+.url{font-size:4.2mm;opacity:.75;margin:2mm 0 0}
+.rules{display:flex;gap:4mm;margin-top:auto;width:100%}
+.rules div{flex:1;background:#F6F1E7;color:#171E27;border-radius:4mm;padding:4mm 3mm;font-size:4.6mm;line-height:1.25}
+.rules b{display:block;font-size:7mm;color:#F26A21}
+.print{position:fixed;right:16px;bottom:16px;background:#F26A21;color:#fff;border:0;border-radius:30px;padding:14px 22px;font:700 18px Outfit,sans-serif;cursor:pointer}
+@media print{html,body{background:none}.sheet{margin:0;box-shadow:none}.print{display:none}}
+</style></head><body>
+<div class="sheet">
+  <img class="banner" src="/admin/banner.jpg" alt="Dot Board">
+  <h1>D<span class="o">o</span>t Board Runner</h1>
+  <p class="tag">Play the game · win shawarma</p>
+  <div class="qr">${svg}</div>
+  <p class="scan">Scan to install the app</p>
+  <p class="url">${esc(url)}</p>
+  <div class="rules">
+    <div><b>3 runs</b>every day, free</div>
+    <div><b>₹1 off</b>for every golden shawarma</div>
+    <div><b>99 = free</b>shawarma on us</div>
+    <div><b>Top 3</b>coin runners win any item weekly</div>
+  </div>
+</div>
+<button class="print" onclick="print()">Print poster</button>
+</body></html>`;
 }
