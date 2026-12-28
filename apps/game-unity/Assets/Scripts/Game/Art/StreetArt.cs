@@ -253,19 +253,10 @@ namespace DotBoard.Game.Art
 
         // ------------------------------------------------------------------ pickups
 
-        /// <summary>Thick gold coin: rounded rim, recessed face, orange Dot Board dot, twinkle.</summary>
+        /// <summary>Signature gold coin (see SignatureArt.CoinBody) that spins and twinkles.</summary>
         public static GameObject Coin(Transform parent)
         {
-            var k = new MeshKit();
-            var face = new Vector3(90, 0, 0);
-            k.Cylinder(Vector3.zero, new Vector3(0.62f, 0.1f, 0.62f), P.coinFace, face);                     // body (recessed face)
-            k.Shape(ProcMesh.Torus, Vector3.zero, new Vector3(0.64f, 0.75f, 0.64f), P.coin, face);            // rounded rim, stands proud
-            foreach (float z in new[] { -0.052f, 0.052f })
-            {
-                k.Cylinder(new Vector3(0, 0, z), new Vector3(0.3f, 0.012f, 0.3f), P.coin, face);              // raised medallion
-                k.Cylinder(new Vector3(0, 0, z * 1.18f), new Vector3(0.17f, 0.012f, 0.17f), P.kerbOrange, face); // orange dot
-            }
-            var body = k.Bake("Coin", parent);
+            var body = SignatureArt.CoinBody(parent);
             var root = new GameObject("Coin");
             root.transform.SetParent(parent, false);
             var spin = new GameObject("Spin").transform;
@@ -278,28 +269,11 @@ namespace DotBoard.Game.Art
             return root;
         }
 
-        /// <summary>The golden shawarma: grilled wrap in a Dot Board paper sleeve, filling on top,
+        /// <summary>The Signature Gold shawarma (SignatureArt.WrapBody): lattice wrap, paper sleeve, orange seal,
         /// a warm halo, a light beam and a glowing ring on the road so it is seen from far away.</summary>
         public static GameObject Shawarma(Transform parent)
         {
-            // a tall rolled wrap (not a cup): tortilla roll with a rounded lip, filling peeking out,
-            // Dot Board paper sleeve on the lower half
-            var k = new MeshKit();
-            k.Cylinder(new Vector3(0, 0.02f, 0), new Vector3(0.36f, 0.86f, 0.36f), P.tortilla);              // roll
-            k.Shape(ProcMesh.Torus, new Vector3(0, 0.45f, 0), new Vector3(0.36f, 0.5f, 0.36f), P.tortilla);  // rounded top lip
-            k.Box(new Vector3(0.0f, 0.18f, -0.17f), new Vector3(0.05f, 0.5f, 0.02f), P.grill, new Vector3(0, 0, 25)); // wrap fold line
-            k.Ball(new Vector3(0, 0.5f, 0), new Vector3(0.3f, 0.22f, 0.3f), P.chicken);                      // filling
-            for (int i = 0; i < 6; i++)
-            {
-                float a = i * 60f * Mathf.Deg2Rad;
-                k.Ball(new Vector3(Mathf.Cos(a) * 0.12f, 0.58f, Mathf.Sin(a) * 0.12f), new Vector3(0.13f, 0.14f, 0.13f), i % 2 == 0 ? P.lettuce : P.tomato);
-            }
-            k.Ball(new Vector3(0.02f, 0.66f, 0), new Vector3(0.14f, 0.05f, 0.14f), P.sauce);                  // garlic sauce
-            k.Cylinder(new Vector3(0, -0.2f, 0), new Vector3(0.39f, 0.5f, 0.39f), P.paper);                  // paper sleeve
-            k.Cylinder(new Vector3(0, 0.03f, 0), new Vector3(0.4f, 0.06f, 0.4f), P.kerbOrange);              // sleeve band
-            k.Cylinder(new Vector3(0, -0.22f, -0.19f), new Vector3(0.14f, 0.02f, 0.14f), P.orange, new Vector3(90, 0, 0)); // logo dots
-            k.Cylinder(new Vector3(0, -0.22f, 0.19f), new Vector3(0.14f, 0.02f, 0.14f), P.orange, new Vector3(90, 0, 0));
-            var wrap = k.Bake("Wrap", parent);
+            var wrap = SignatureArt.WrapBody(parent);
 
             var root = new GameObject("Shawarma");
             root.transform.SetParent(parent, false);
@@ -334,7 +308,7 @@ namespace DotBoard.Game.Art
             main.loop = true;
             main.startLifetime = 1.1f;
             main.startSpeed = 0.5f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.25f, 0.45f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.26f);
             main.startColor = new Color(1, 1, 1, 0.4f);
             main.maxParticles = 12;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
@@ -343,7 +317,7 @@ namespace DotBoard.Game.Art
             var col = ps.colorOverLifetime; col.enabled = true;
             var grad = new Gradient();
             grad.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
-                         new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(0.45f, 0.25f), new GradientAlphaKey(0, 1) });
+                         new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(0.22f, 0.25f), new GradientAlphaKey(0, 1) });
             col.color = grad;
             var size = ps.sizeOverLifetime; size.enabled = true; size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 1.6f));
             var r = go.GetComponent<ParticleSystemRenderer>();

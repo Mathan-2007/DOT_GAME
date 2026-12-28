@@ -46,9 +46,11 @@ namespace DotBoard.Game.Net
 
         // ------------------------------------------------------------- endpoints
 
-        public async Awaitable<AuthDto> Register(string phone, string name)
+        /// <summary>staffToken: the admin-panel token, needed for a staff number (the server refuses it otherwise).</summary>
+        public async Awaitable<AuthDto> Register(string phone, string name, string staffToken = null)
         {
-            var auth = await Send<AuthDto>("POST", "/v1/auth/register", new { phone, name, deviceId = DeviceId }, authorise: false);
+            object body = staffToken == null ? new { phone, name, deviceId = DeviceId } : (object)new { phone, name, deviceId = DeviceId, staffToken };
+            var auth = await Send<AuthDto>("POST", "/v1/auth/register", body, authorise: false);
             TokenStore.Phone = phone;
             TokenStore.Name = name;
             Accept(auth);

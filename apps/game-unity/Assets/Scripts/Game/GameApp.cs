@@ -141,6 +141,7 @@ namespace DotBoard.Game
                 string token = await api.AdminLogin(phone, staffId);
                 staffPhone = phone;
                 staffName = staffId.Split('@')[0].Trim();
+                staffToken = token; // proves the staff number when "Play game" makes the game session (kept in memory only)
                 ui.Login.Prefill(phone, TokenStore.Name);
                 ui.Login.SetError("");
                 AdminPanel.Open(api.BaseUrl, token, Loc.T("admin.back"), name, nameof(OnPanelPlay));
@@ -150,7 +151,7 @@ namespace DotBoard.Game
             finally { ui.Login.SetBusy(false); }
         }
 
-        string staffPhone, staffName;
+        string staffPhone, staffName, staffToken;
         int reviveAsk;
 
         async void AskRevive()
@@ -181,7 +182,7 @@ namespace DotBoard.Game
                 // signed in to the panel only: make the game session for the same phone (links this device)
                 if (!string.IsNullOrEmpty(staffPhone) && (!api.HasSession || TokenStore.Phone != staffPhone))
                 {
-                    await api.Register(staffPhone, string.IsNullOrEmpty(staffName) ? "Admin" : staffName);
+                    await api.Register(staffPhone, string.IsNullOrEmpty(staffName) ? "Admin" : staffName, staffToken);
                     Me.Phone = staffPhone;
                 }
                 await GoHomeAsync();

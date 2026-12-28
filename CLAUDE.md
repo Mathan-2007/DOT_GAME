@@ -16,6 +16,9 @@ play. Rare golden shawarmas = score. Coins = weekly ranking.
   the name (names with `@` are reserved for this). 12 h session; the app shows the panel in
   a full-screen WebView with "Back to game". `ADMIN_PASSWORD` = optional shared fallback.
   Admin API routes only accept that panel token (`adm` claim), never a game token.
+  A staff number (ADMIN_LOGINS / ADMIN_PHONES / role admin) never opens with a normal name:
+  register refuses it (`PHONE_SIGNED_IN`) unless `staffToken` = that staff member's panel token
+  (the app sends it on "Play game"). Only an admin can reset a number (Players -> Reset device).
   Admins play unlimited PRACTICE runs (runs.practice): no life used, still validated, but no
   coins, no voucher, not on boards or shop stats. The panel (inside the app) has "Play game".
 - 3 lives per IST day. A life is spent when a run STARTS on the server.

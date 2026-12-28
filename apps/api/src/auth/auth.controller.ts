@@ -11,6 +11,8 @@ const Register = z.object({
   // '@' is reserved: in the app, Name@year + phone is the staff sign-in
   name: z.string().trim().min(1).max(20).refine((n) => !n.includes('@'), 'no @ in names'),
   deviceId: z.string().min(8).max(128),
+  // staff only: the admin-panel token from a Staff ID sign-in (proves the staff number)
+  staffToken: z.string().min(20).max(2000).optional(),
 });
 const Refresh = z.object({ refreshToken: z.string().min(20) });
 const AdminLogin = z.object({ phone: z.string().regex(/^[6-9]\d{9}$/), password: z.string().min(1).max(200) });
@@ -23,7 +25,7 @@ export class AuthController {
   @Post('register')
   async register(@Body(new ZodPipe(Register)) b: z.infer<typeof Register>, @Headers('x-integrity-token') it?: string) {
     await this.integrity.check(it);
-    return this.auth.register(b.phone, b.name, b.deviceId);
+    return this.auth.register(b.phone, b.name, b.deviceId, b.staffToken);
   }
 
   @Public()

@@ -22,16 +22,22 @@ export class AuthService {
    * - New phone on a device that already has an account -> refused
    *   (stops one phone farming many numbers for the weekly coin prize)
    */
-  async register(phone: string, name: string, deviceId: string) {
+  async register(phone: string, name: string, deviceId: string, staffToken?: string) {
     const [existing] = await this.db.select().from(users).where(eq(users.phone, phone));
     let user = existing;
+    // Staff numbers only open with proof: the panel token from a Staff ID sign-in (phone + Staff ID).
+    // Right number with a normal name = refused as "already signed in"; only an admin can reset it.
+    const staff = this.isStaffPhone(phone) || existing?.role === 'admin';
+    if (staff && !(await this.staffProof(phone, staffToken))) {
+      await this.audit.log(existing?.id ?? null, 'auth.staff_phone_refused', phone.slice(-4));
+      throw new ConflictException({ code: 'PHONE_SIGNED_IN', message: 'This number is already signed in. Ask the shop admin to reset it.' });
+    }
     if (!user) {
       const [other] = await this.db.select({ id: users.id }).from(users).where(eq(users.deviceId, deviceId));
       if (other) throw new ConflictException({ code: 'DEVICE_HAS_ACCOUNT', message: 'This phone already has a Dot Board account.' });
-      const admins = (process.env.ADMIN_PHONES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
       [user] = await this.db
         .insert(users)
-        .values({ phone, name, deviceId, role: admins.includes(phone) ? 'admin' : 'customer' })
+        .values({ phone, name, deviceId, role: staff ? 'admin' : 'customer' })
         .returning();
       await this.audit.log(user.id, 'user.register', user.id);
     } else if (user.deviceId === null) {
@@ -41,6 +47,28 @@ export class AuthService {
       throw new ConflictException({ code: 'DEVICE_MISMATCH', message: 'This number is linked to another phone. Ask at the counter to move it.' });
     }
     return this.issue(user.id, user.role, deviceId, user.name);
+  }
+
+  /** Phones listed as staff in .env (ADMIN_LOGINS or ADMIN_PHONES). */
+  private isStaffPhone(phone: string) {
+    const listed = [
+      ...(process.env.ADMIN_LOGINS ?? '').split(',').map((p) => p.slice(0, p.indexOf(':'))),
+      ...(process.env.ADMIN_PHONES ?? '').split(','),
+    ].map((p) => p.trim());
+    return listed.includes(phone);
+  }
+
+  /** True when token is a live admin-panel token (adm claim) issued to this same phone. */
+  private async staffProof(phone: string, token?: string) {
+    if (!token) return false;
+    try {
+      const p = await this.jwt.verifyAsync<{ sub: string; adm?: boolean }>(token);
+      if (!p.adm) return false;
+      const [u] = await this.db.select({ phone: users.phone, role: users.role }).from(users).where(eq(users.id, p.sub));
+      return !!u && u.phone === phone && u.role === 'admin';
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -67,7 +95,7 @@ export class AuthService {
     let [user] = await this.db.select().from(users).where(eq(users.phone, phone));
     const own = logins.get(phone);
     // a phone with its own Staff ID must use it; others may use the shared password if they are admins
-    const ok = own !== undefined ? same(password, own) : sharedOk && !!user && user.role === 'admin' && same(password, shared);
+    const ok = own !== undefined ? same(password, own) : sharedOk && (user?.role === 'admin' || this.isStaffPhone(phone)) && same(password, shared);
     if (!ok) {
       await this.audit.log(user?.id ?? null, 'admin.login_failed', phone.slice(-4));
       throw new UnauthorizedException({ code: 'ADMIN_LOGIN_FAILED' });

@@ -75,14 +75,24 @@ describe('Dot Board API', () => {
     expect(r.body.user.role).toBe('customer');
     arun = r.body.accessToken;
     arunRefresh = r.body.refreshToken;
-    const a = await register('9000000001', 'Owner', 'device-owner-001');
-    expect(a.body.user.role).toBe('admin');
-    adminGame = a.body.accessToken;
-    // admin routes need the panel sign-in, not the game token
+    // staff sign in to the panel first; the game session for a staff number needs that panel token
     process.env.ADMIN_PASSWORD = 'shop-password-123';
     admin = (await http().post('/auth/admin-login').send({ phone: '9000000001', password: 'shop-password-123' })).body.accessToken;
     expect(admin).toBeTruthy();
+    const a = await http().post('/auth/register').send({ phone: '9000000001', name: 'Owner', deviceId: 'device-owner-001', staffToken: admin });
+    expect(a.body.user.role).toBe('admin');
+    adminGame = a.body.accessToken;
     expect((await http().get('/admin/stats/today').set(auth(adminGame))).body.code).toBe('ADMIN_LOGIN_NEEDED');
+  });
+
+  it('a staff number with a normal name is refused as already signed in (no admin by phone alone)', async () => {
+    const plain = await register('9000000001', 'Owner', 'device-owner-001');
+    expect(plain.status).toBe(409);
+    expect(plain.body.code).toBe('PHONE_SIGNED_IN');
+    // a game token (no adm claim) or a staff token for another phone is not proof
+    const fake = await http().post('/auth/register').send({ phone: '9000000001', name: 'Owner', deviceId: 'device-owner-001', staffToken: arun });
+    expect(fake.body.code).toBe('PHONE_SIGNED_IN');
+    expect((await register('9000000001', 'Thief', 'device-thief-0001')).body.code).toBe('PHONE_SIGNED_IN');
   });
 
   it('blocks the same number on another phone, and a 2nd number on the same phone', async () => {
@@ -254,8 +264,10 @@ describe('Dot Board API', () => {
       // someone else's ID, or the shared password, does not open this phone
       expect((await http().post('/auth/admin-login').send({ phone: '9111122222', password: 'Lata@1999' })).body.code).toBe('ADMIN_LOGIN_FAILED');
       expect((await http().post('/auth/admin-login').send({ phone: '9111122222', password: 'shop-password-123' })).body.code).toBe('ADMIN_LOGIN_FAILED');
-      // the new staff member can still play the game with a normal name (binds their phone)
-      const game = await register('9111122222', 'Kumar', 'device-kumar-001');
+      // the staff number only opens with the Staff ID sign-in: a normal name is refused
+      expect((await register('9111122222', 'Kumar', 'device-kumar-001')).body.code).toBe('PHONE_SIGNED_IN');
+      // "Play game" in the panel: the game session is made with the panel token (binds their phone)
+      const game = await http().post('/auth/register').send({ phone: '9111122222', name: 'Kumar', deviceId: 'device-kumar-001', staffToken: ok.body.accessToken });
       expect(game.status).toBe(201);
       expect(game.body.user.role).toBe('admin');
       // names with @ are reserved for staff sign-in
