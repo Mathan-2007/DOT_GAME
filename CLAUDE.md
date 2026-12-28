@@ -96,5 +96,8 @@ npm run db:generate -w @dotboard/api   # after editing apps/api/src/db/schema.ts
          Crashlytics. (Done early: printable QR poster at /poster, signed APK via
          Dot Board > Build APK, /download page, staff login in the app, render.yaml
          for a Render deploy with APK_URL -> GitHub release.)
+Live: Render web service (free, Singapore) + Neon Postgres (free, no expiry, Singapore,
+project shiny-bar-83155031). DATABASE_URL is a Render dashboard secret and a GitHub secret
+(daily encrypted backup to the `backups` branch). Never commit connection strings.
 Known gap: the server checks pickups, not obstacle hits. Part 4 option: send the
 input log and replay collisions server-side.
