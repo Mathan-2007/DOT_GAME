@@ -313,3 +313,6 @@ button { font: inherit; color: inherit; }
 .wins li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--stone-3); }
 .wins .medal { font-size: 20px; line-height: 1; }
 .wins .muted { margin-left: auto; }
+
+/* Staff ID shows as dots without being a browser password field (no saved-login autofill) */
+.text-input.secret { -webkit-text-security: disc; text-security: disc; }
