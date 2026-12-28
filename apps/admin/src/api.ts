@@ -193,6 +193,7 @@ export const api = {
   coinBoard: () => call<Board>('GET', '/leaderboard/coins'),
   users: (q: string) => call<UserRow[]>('GET', `/admin/users?q=${encodeURIComponent(q)}`),
   user: (id: string) => call<UserDetail>('GET', `/admin/users/${id}`),
+  deleteUser: (id: string) => call<{ id: string; deleted: boolean }>('DELETE', `/admin/users/${id}`),
   patchUser: (id: string, patch: { role?: 'customer' | 'admin'; resetDevice?: boolean; flagged?: boolean }) =>
     call<{ id: string; role: string; flagged: boolean; hasDevice: boolean }>('PATCH', `/admin/users/${id}`, patch),
   rejected: () => call<RejectedRun[]>('GET', '/admin/runs/rejected'),
@@ -221,6 +222,7 @@ const MESSAGES: Record<string, string> = {
   VOUCHER_NOT_FOUND: 'Reward not found.',
   USER_NOT_FOUND: 'Player not found.',
   CANNOT_DEMOTE_SELF: 'You cannot remove your own admin role.',
+  CANNOT_DELETE_SELF: 'You cannot remove yourself.',
   VALIDATION: 'Please check what you typed.',
 };
 export const errorText = (e: unknown) =>

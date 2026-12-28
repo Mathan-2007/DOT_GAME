@@ -64,7 +64,6 @@ namespace DotBoard.Game.UI
             phoneRow.Add(Ui.Text("+91", "prefix"));
             phone = new TextField { maxLength = 10, keyboardType = TouchScreenKeyboardType.PhonePad };
             phone.AddToClassList("fill");
-            phone.textEdition.placeholder = "98765 43210";
             phone.RegisterValueChangedCallback(e =>
             {
                 var digits = new System.Text.StringBuilder();
@@ -88,6 +87,29 @@ namespace DotBoard.Game.UI
             serverBox.Show(false);
             form.Add(serverBox);
             Relabel();
+
+            // Phone keyboard: lift the form above it (and hide the logo to make room), so the
+            // box being typed in is never behind the keyboard.
+            this.page = page; this.hero = hero;
+            schedule.Execute(FitKeyboard).Every(100);
+        }
+
+        readonly VisualElement page, hero;
+        float lift = -1;
+
+        void FitKeyboard()
+        {
+            float px = 0;
+            if (TouchScreenKeyboard.isSupported && TouchScreenKeyboard.visible && panel != null)
+            {
+                float kb = TouchScreenKeyboard.area.height;
+                if (kb <= 1) kb = Screen.height * 0.42f;           // some phones don't report the size
+                px = kb * panel.visualTree.layout.height / Mathf.Max(1, Screen.height) + 12;
+            }
+            if (Mathf.Abs(px - lift) < 1) return;
+            lift = px;
+            page.style.paddingBottom = px > 0 ? new StyleLength(px) : new StyleLength(StyleKeyword.Null);
+            hero.Show(px == 0);
         }
 
         public void Prefill(string p, string n) { phone.value = p ?? ""; nameField.value = n ?? ""; }
@@ -109,7 +131,6 @@ namespace DotBoard.Game.UI
             phoneLabel.text = Loc.T("login.phone"); nameLabel.text = Loc.T("login.name");
             go.text = Loc.T("login.go"); note.text = Loc.T("login.note");
             serverLabel.text = Loc.T("login.server");
-            nameField.textEdition.placeholder = Loc.T("login.name");
         }
     }
 

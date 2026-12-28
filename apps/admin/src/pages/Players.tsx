@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { RejectedRun, UserDetail, UserRow, WeeklyWinners, api, errorText, fmtDate, fmtDateTime, fmtDuration, fmtPhone } from '../api';
 import { Confirm, Empty, ErrorLine, VoucherCard, usePoll, useToast } from '../ui/kit';
 
-type Action = { title: string; body: string; yes: string; danger?: boolean; patch: Parameters<typeof api.patchUser>[1]; done: string };
+type Action = { title: string; body: string; yes: string; danger?: boolean; patch?: Parameters<typeof api.patchUser>[1]; remove?: boolean; done: string };
 
-function PlayerDetail({ id, meId, onChanged }: { id: string; meId: string; onChanged: () => void }) {
+function PlayerDetail({ id, meId, onChanged, onRemoved }: { id: string; meId: string; onChanged: () => void; onRemoved: () => void }) {
   const [d, setD] = useState<UserDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ask, setAsk] = useState<Action | null>(null);
@@ -54,6 +54,14 @@ function PlayerDetail({ id, meId, onChanged }: { id: string; meId: string; onCha
           patch: { role: 'admin' },
           done: 'Now an admin.',
         },
+    {
+      title: `Remove ${d.name} and all their data?`,
+      body: 'Deletes this player: runs, coins, vouchers and their place on the boards. Their phone goes back to the sign-in page, and the number can sign up again as a new player. This cannot be undone.',
+      yes: 'Remove player',
+      danger: true,
+      remove: true,
+      done: `${d.name} was removed.`,
+    },
   ];
 
   return (
@@ -88,7 +96,7 @@ function PlayerDetail({ id, meId, onChanged }: { id: string; meId: string; onCha
 
       <div className="row gap wrap">
         {actions.map((a) => (
-          <button key={a.yes} className={`btn ghost ${a.danger ? 'danger-ghost' : ''}`} disabled={a.patch.role === 'customer' && d.id === meId} onClick={() => setAsk(a)}>
+          <button key={a.yes} className={`btn ghost ${a.danger ? 'danger-ghost' : ''}`} disabled={(a.patch?.role === 'customer' || a.remove) && d.id === meId} onClick={() => setAsk(a)}>
             {a.yes}
           </button>
         ))}
@@ -159,7 +167,15 @@ function PlayerDetail({ id, meId, onChanged }: { id: string; meId: string; onCha
           onClose={() => setAsk(null)}
           onYes={async () => {
             try {
-              await api.patchUser(d.id, ask.patch);
+              if (ask.remove) {
+                await api.deleteUser(d.id);
+                toast(ask.done);
+                setAsk(null);
+                onChanged();
+                onRemoved();
+                return;
+              }
+              await api.patchUser(d.id, ask.patch!);
               toast(ask.done);
               setAsk(null);
               await load();
@@ -290,7 +306,7 @@ export function Players({ openId, meId, onOpen }: { openId: string | null; meId:
             <button className="btn ghost small-btn back-btn" onClick={() => onOpen(null)}>
               ← All players
             </button>
-            <PlayerDetail id={openId} meId={meId} onChanged={() => search(q.trim())} />
+            <PlayerDetail id={openId} meId={meId} onChanged={() => search(q.trim())} onRemoved={() => onOpen(null)} />
           </>
         ) : (
           <WeeklyWinnersCard onOpen={(id) => onOpen(id)} />

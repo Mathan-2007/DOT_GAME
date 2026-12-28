@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Inject, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { and, count, desc, eq, gte, ilike, isNotNull, isNull, gt, sql } from 'drizzle-orm';
 import { AdminOnly, AuthUser, CurrentUser } from '../auth/auth.guard';
@@ -159,6 +159,17 @@ export class AdminController {
     if (b.resetDevice || b.role) await this.db.update(refreshTokens).set({ revokedAt: this.clock.now() }).where(eq(refreshTokens.userId, id));
     await this.audit.log(u.id, 'user.patch', id, b);
     return { id: row.id, role: row.role, flagged: row.flagged, hasDevice: row.deviceId !== null };
+  }
+
+  /** Remove a player and all their data (runs, coins, vouchers, sessions). Their phone goes back
+   *  to the sign-in page; the number can then sign up again as a new player. */
+  @Delete('users/:id')
+  async deleteUser(@CurrentUser() u: AuthUser, @Param('id', new ZodPipe(Uuid)) id: string) {
+    if (id === u.id) throw new BadRequestException({ code: 'CANNOT_DELETE_SELF' });
+    const [row] = await this.db.delete(users).where(eq(users.id, id)).returning({ id: users.id, phone: users.phone, name: users.name });
+    if (!row) throw new NotFoundException({ code: 'USER_NOT_FOUND' });
+    await this.audit.log(u.id, 'user.delete', id, { name: row.name, phone: '··' + row.phone.slice(-2) });
+    return { id: row.id, deleted: true };
   }
 
   @Get('runs/rejected')

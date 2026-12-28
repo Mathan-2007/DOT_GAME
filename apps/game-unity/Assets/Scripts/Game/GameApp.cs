@@ -45,7 +45,7 @@ namespace DotBoard.Game
             QualityTier.Apply(QualityTier.Detect(), mainCamera != null ? mainCamera : Camera.main, sun, track);
             settings = GameSettings.Load();
             api = new ApiClient(settings.ApiUrl);
-            api.SignedOut += e => { ui.Overlay.Message(Loc.Error(e.Code)); ShowLogin(); };
+            api.SignedOut += e => { ui.Overlay.Hide(); ui.Login.Prefill(null, null); ShowLogin(); ui.Login.SetError(Loc.Error(e.Code)); };
         }
 
         void Start()
@@ -75,7 +75,6 @@ namespace DotBoard.Game
         {
             ui.Login.Submit += (p, n) => SignIn(p, n);
             ui.Login.ServerChanged += url => { settings.SetOverride(url); api.BaseUrl = settings.ApiUrl; };
-            ui.Login.Prefill(TokenStore.Phone, TokenStore.Name);
 
             ui.Home.Play += () => Play();
             ui.Home.ShowResult += () => ShowTodayResult();
@@ -179,7 +178,6 @@ namespace DotBoard.Game
                 staffPhone = phone;
                 staffName = staffId.Split('@')[0].Trim();
                 staffToken = token; // proves the staff number when "Play game" makes the game session (kept in memory only)
-                ui.Login.Prefill(phone, TokenStore.Name);
                 ui.Login.SetError("");
                 AdminPanel.Open(api.BaseUrl, token, Loc.T("admin.back"), name, nameof(OnPanelPlay));
             }

@@ -390,6 +390,25 @@ describe('Dot Board API', () => {
       expect(rej.status).toBe(200);
       if (rej.body.length) expect(rej.body[0].phone).toMatch(/^\d{10}$/);
     });
+
+    it('admin can remove a player and all their data; the number can sign up again fresh', async () => {
+      const g = await register('9666666601', 'Gopi', 'device-gopi-0001');
+      await play(g.body.accessToken, 60_000);
+      const id = g.body.user.id;
+      const me = await http().get('/admin/me').set(auth(panel));
+      expect((await http().delete(`/admin/users/${me.body.id}`).set(auth(panel))).body.code).toBe('CANNOT_DELETE_SELF');
+      expect((await http().delete(`/admin/users/${id}`).set(auth(g.body.accessToken))).status).toBe(403);
+      const del = await http().delete(`/admin/users/${id}`).set(auth(panel));
+      expect(del.body).toEqual({ id, deleted: true });
+      expect((await http().get(`/admin/users/${id}`).set(auth(panel))).status).toBe(404);
+      // the phone's saved session no longer works (the app then shows the sign-in page)
+      expect((await http().post('/auth/refresh').send({ refreshToken: g.body.refreshToken })).body.code).toBe('REFRESH_INVALID');
+      // signing in again = a brand-new player with nothing from before
+      const again = await register('9666666601', 'Gopi', 'device-gopi-0001');
+      expect(again.status).toBe(201);
+      expect(again.body.user.id).not.toBe(id);
+      expect((await http().get('/me/today').set(auth(again.body.accessToken))).body.coinsThisWeek).toBe(0);
+    });
   });
   // keep last: moves the clock 1 h forward
   it('voucher comes after the 1st run; better runs raise it, the 12 h clock never restarts', async () => {

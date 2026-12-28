@@ -101,6 +101,14 @@ namespace DotBoard.Game.Net
                 if (!string.IsNullOrEmpty(rt))
                 {
                     try { Accept(await Send<AuthDto>("POST", "/v1/auth/refresh", new { refreshToken = rt }, authorise: false)); return true; }
+                    catch (ApiException e) when (!e.IsNetwork && e.Code != "REFRESH_EXPIRED")
+                    {
+                        // the counter reset or removed this account: back to an empty sign-in page,
+                        // never a quiet sign-in again with the saved number (that would undo the reset)
+                        ForgetAccount();
+                        SignedOut?.Invoke(new ApiException("ACCOUNT_RESET", 401, null, "Account reset"));
+                        return false;
+                    }
                     catch (ApiException e) when (!e.IsNetwork) { TokenStore.ClearSession(); }
                 }
                 if (!string.IsNullOrEmpty(TokenStore.Phone) && !string.IsNullOrEmpty(TokenStore.Name))

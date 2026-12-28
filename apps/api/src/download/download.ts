@@ -52,16 +52,22 @@ export async function latestVersion(): Promise<string | null> {
   if (!repo) return null;
   if (cached && Date.now() - cached.at < 5 * 60_000) return cached.version;
   let version: string | null = cached?.version ?? null;
+  const pick = (tag: string) => /^v?(\d+(\.\d+){1,3})$/.exec(tag)?.[1] ?? null;
   try {
-    const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'dotboard-api' },
-      signal: AbortSignal.timeout(5000),
+    // github.com/<repo>/releases/latest redirects to .../releases/tag/vX.Y.Z (no API rate limit,
+    // which shared cloud IPs often hit)
+    const r = await fetch(`https://github.com/${repo}/releases/latest`, {
+      method: 'HEAD', redirect: 'manual', headers: { 'User-Agent': 'dotboard-api' }, signal: AbortSignal.timeout(5000),
     });
-    if (r.ok) {
-      const tag = String(((await r.json()) as { tag_name?: string }).tag_name ?? '');
-      const m = /^v?(\d+(\.\d+){1,3})$/.exec(tag);
-      if (m) version = m[1];
+    const tag = (r.headers.get('location') ?? '').split('/releases/tag/')[1];
+    let v = tag ? pick(decodeURIComponent(tag)) : null;
+    if (!v) {
+      const api = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'dotboard-api' }, signal: AbortSignal.timeout(5000),
+      });
+      if (api.ok) v = pick(String(((await api.json()) as { tag_name?: string }).tag_name ?? ''));
     }
+    if (v) version = v;
   } catch { /* keep the last known version */ }
   cached = { at: Date.now(), version };
   return version;
