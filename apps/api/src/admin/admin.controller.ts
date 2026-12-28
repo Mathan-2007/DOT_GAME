@@ -137,6 +137,11 @@ export class AdminController {
       createdAt: u.createdAt,
       today: { livesUsed: entry?.livesUsed ?? 0, best: entry?.bestScore ?? 0, locked: !!entry?.lockedAt, coins: entry?.coins ?? 0 },
       weekCoins: wc?.coins ?? 0,
+      weeklyWins: await this.db
+        .select({ week: vouchers.week, rank: vouchers.rank, coins: vouchers.score, redeemedAt: vouchers.redeemedAt, redeemedItem: vouchers.redeemedItem, expiresAt: vouchers.expiresAt })
+        .from(vouchers)
+        .where(and(eq(vouchers.userId, id), eq(vouchers.kind, 'weekly')))
+        .orderBy(desc(vouchers.week)),
       runs: lastRuns,
       vouchers: found.find((f) => f.id === u.id)?.vouchers ?? [],
     };
@@ -220,6 +225,28 @@ export class AdminController {
   @Put('config')
   putConfig(@CurrentUser() u: AuthUser, @Body() patch: unknown) {
     return this.config.publish(patch, u.id);
+  }
+
+  /** Every week's coin prize winners (newest week first), for the Players page. */
+  @Get('weekly/winners')
+  async winners() {
+    const rows = await this.db
+      .select({
+        week: vouchers.week, rank: vouchers.rank, coins: vouchers.score, userId: users.id, name: users.name, phone: users.phone,
+        redeemedAt: vouchers.redeemedAt, redeemedItem: vouchers.redeemedItem, expiresAt: vouchers.expiresAt,
+      })
+      .from(vouchers)
+      .innerJoin(users, eq(users.id, vouchers.userId))
+      .where(eq(vouchers.kind, 'weekly'))
+      .orderBy(desc(vouchers.week), vouchers.rank)
+      .limit(3 * 104); // two years of weeks
+    const weeks: { week: string; winners: typeof rows }[] = [];
+    for (const r of rows) {
+      const last = weeks[weeks.length - 1];
+      if (last?.week === r.week) last.winners.push(r);
+      else weeks.push({ week: r.week!, winners: [r] });
+    }
+    return weeks;
   }
 
   /** Run the weekly prize by hand (default: last week). Safe to repeat. */

@@ -172,26 +172,29 @@ namespace DotBoard.Game.Art
         // Each obstacle says what to do: low hurdle with UP arrows = jump; high banner with
         // DOWN arrows and a lit gap under it = roll; truck = change lane.
 
-        /// <summary>Knee-high striped hurdle with glowing up arrows: jump over it.</summary>
+        /// <summary>Full-width striped barricade with a glowing top rail and up arrows: jump over it.
+        /// Solid, bright and lane-wide so it reads from far away even at top speed.</summary>
         public static GameObject Low(Transform parent)
         {
             var k = new MeshKit();
-            foreach (float x in new[] { -0.88f, 0.88f })
+            const float z = 0.2f, w = 2.0f;
+            foreach (float x in new[] { -1.0f, 1.0f })
             {
-                k.Box(new Vector3(x, 0.38f, 0.2f), new Vector3(0.14f, 0.76f, 0.14f), P.white);
-                k.Box(new Vector3(x, 0.04f, 0.2f), new Vector3(0.22f, 0.08f, 0.7f), P.slate);       // A-frame feet
-                k.Box(new Vector3(x, 0.2f, 0.42f), new Vector3(0.1f, 0.5f, 0.1f), P.slate, new Vector3(-35, 0, 0));
-                k.Ball(new Vector3(x, 0.8f, 0.2f), Vector3.one * 0.16f, P.signGlow);                  // warning lamps
+                k.Box(new Vector3(x, 0.5f, z), new Vector3(0.16f, 1.0f, 0.16f), P.slate);              // posts
+                k.Box(new Vector3(x, 0.04f, z), new Vector3(0.26f, 0.08f, 0.8f), P.slate);             // A-frame feet
+                k.Box(new Vector3(x, 0.24f, z + 0.24f), new Vector3(0.1f, 0.56f, 0.1f), P.slate, new Vector3(-35, 0, 0));
+                k.Ball(new Vector3(x, 1.06f, z), Vector3.one * 0.24f, P.signGlow);                     // warning lamps
             }
-            for (int i = 0; i < 6; i++) // chunky diagonal-striped board
-                k.Box(new Vector3(-0.79f + i * 0.316f, 0.55f, 0.2f), new Vector3(0.316f, 0.36f, 0.12f), i % 2 == 0 ? P.kerbOrange : P.white);
-            k.Box(new Vector3(0, 0.73f, 0.2f), new Vector3(1.86f, 0.04f, 0.13f), P.slate);
-            k.Box(new Vector3(0, 0.37f, 0.2f), new Vector3(1.86f, 0.04f, 0.13f), P.slate);
-            // two up arrows hovering above: "jump"
-            k.Chevron(new Vector3(-0.42f, 1.15f, 0.2f), 0.42f, true, P.chevron);
-            k.Chevron(new Vector3(0.42f, 1.15f, 0.2f), 0.42f, true, P.chevron);
+            k.Box(new Vector3(0, 0.62f, z + 0.03f), new Vector3(w, 0.62f, 0.08f), P.slate);            // solid backing: no see-through
+            for (int i = 0; i < 8; i++)                                                                 // bold stripes
+                k.Box(new Vector3(-w / 2 + 0.125f + i * 0.25f, 0.62f, z - 0.02f), new Vector3(0.25f, 0.56f, 0.06f), i % 2 == 0 ? P.kerbOrange : P.white);
+            k.Box(new Vector3(0, 0.95f, z - 0.03f), new Vector3(w + 0.1f, 0.1f, 0.12f), P.signGlow);   // glowing top rail
+            k.Box(new Vector3(0, 0.30f, z - 0.03f), new Vector3(w + 0.1f, 0.06f, 0.12f), P.slate);
+            k.Box(new Vector3(0, 0.008f, -0.55f), new Vector3(w, 0.012f, 0.22f), P.kerbOrange);        // warning line on the road
+            k.Chevron(new Vector3(-0.45f, 1.5f, z), 0.5f, true, P.chevron);                            // "jump" arrows
+            k.Chevron(new Vector3(0.45f, 1.5f, z), 0.5f, true, P.chevron);
             var g = k.Bake("Low", parent);
-            Quad(g.transform, "Glow", new Vector3(0, 0.55f, 0.12f), new Vector3(2.4f, 1.1f, 1), Tint(P.glowSoft, new Color(1f, 0.45f, 0.12f, 0.25f)));
+            Quad(g.transform, "Glow", new Vector3(0, 0.7f, 0.1f), new Vector3(3.0f, 1.6f, 1), Tint(P.glowSoft, new Color(1f, 0.5f, 0.15f, 0.38f)));
             return g;
         }
 

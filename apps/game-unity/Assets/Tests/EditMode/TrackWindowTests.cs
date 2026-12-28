@@ -112,7 +112,9 @@ public class TrackWindowTests
         Assert.LessOrEqual(v.MaxRowSpan, TrackBudget.Rows, "row ring");
         Assert.LessOrEqual(v.MaxCoinSpan, TrackBudget.Coins, "coin ring");
         Assert.LessOrEqual(v.MaxShawSpan, TrackBudget.Shawarmas, "shawarma ring");
-        Assert.AreEqual(w.Level.Shawarmas.Count, v.SpawnedShaw, "every generated shawarma was shown");
+        int inRange = 0;                                         // the level may already hold the next one past the window
+        foreach (var s in w.Level.Shawarmas) if (s.z <= v.RunnerZ + TrackWindow.Ahead) inRange++;
+        Assert.AreEqual(inRange, v.SpawnedShaw, "every generated shawarma in range was shown");
         TestContext.WriteLine($"seed {seed}: low {v.PeakLow} bar {v.PeakBar} truck {v.PeakTruck} rows {v.MaxRowSpan} coins {v.MaxCoinSpan} shaw {v.MaxShawSpan}");
     }
 

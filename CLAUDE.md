@@ -23,9 +23,12 @@ play. Rare golden shawarmas = score. Coins = weekly ranking.
   coins, no voucher, not on boards or shop stats. The panel (inside the app) has "Play game".
 - 3 lives per IST day. A life is spent when a run STARTS on the server.
 - Score = shawarmas collected in a run. Best of 3 runs counts for the day.
-- Difficulty rises smoothly every second (no levels, no banners). The run is endless (no
+- Difficulty rises smoothly every second (no levels, no banners): speed climbs in a straight
+  line (config v2: base 13 m/s + 0.1 m/s per second, gain 0). The run is endless (no
   shawarma cap; server limit 60 min per run): each shawarma comes a little later than the
-  last, tuned so most players stop by 53. Admin panel: Settings -> "How hard is the game?".
+  last, tuned so most players stop around 30. Admin panel: Settings -> "How hard is the game?"
+  (saves the moment a choice is tapped; every player gets it from their next run).
+  Built-in config v1 (`LEGACY_CONFIG_V1`) is kept so old runs still validate.
 - The score voucher is made by the server right after the first run that scores; it is valid
   12 h from then. A better later run raises it; the expiry never moves (30 now, 25 an hour
   later -> still 30, 11 h left). Given/expired vouchers never change. No "lock" button.
@@ -33,9 +36,11 @@ play. Rare golden shawarmas = score. Coins = weekly ranking.
   every shawarma in the best run = Rs 1 off the Rs 99 shawarma (10 -> pay Rs 89).
   99+ = 1 free shawarma (max 5 free per day shop-wide, then Rs 98 off). Cost Rs 35.
   Rules live in `REWARDS` / `scoreReward()` in apps/api/src/game/config.service.ts.
-- Coins: daily cap 400. Weekly coin board (Monday-Sunday IST). Sunday 11:59 PM:
-  top 3 each get an "Any 1 item" voucher (shawarma, BBQ, loaded fries, juice or
-  ice cream), valid 48 h. Admin picks the item at redeem.
+- Coins: daily cap 400. Weekly coin board (Monday-Sunday IST); everyone starts the week at 0.
+  Monday 12:00 AM IST (or the admin's "Give last week's prizes now" on the Players page):
+  top 3 of the week that ended each get an "Any 1 item" voucher (shawarma, BBQ, loaded fries,
+  juice or ice cream), valid 48 h. Admin picks the item at redeem. Past winners are listed on
+  the Players page and on each player's page (GET /admin/weekly/winners), not in Settings.
 - Two leaderboards: Shawarma (today) and Coins (this week). Names show as
   "First ··47" (last two phone digits).
 - Expired vouchers show greyed with an EXPIRED stamp, like GPay.
@@ -54,7 +59,7 @@ apps/admin      React + Vite counter/admin panel, served by the API at /admin/. 
   lane, timing (+-350 ms), order, and wall-clock time. Any failure = run rejected,
   score 0, user flagged.
 - Everything in the generator is a function of distance and the speed curve, never of
-  frame rate. Speed: `12 + 15(1-e^(-t/80)) + 0.006t` m/s; distance is its exact integral.
+  frame rate. Speed: `base + gain(1-e^(-t/tau)) + drift*t` m/s (v2: `13 + 0.1t`); distance is its exact integral.
 - `packages/sim/vectors/golden.json` = numbers the Unity port must reproduce
   (`npm run vectors` regenerates it). If you change the generator, regenerate and
   update the C# port in the same change.

@@ -68,8 +68,13 @@ export interface UserRow {
 export interface UserDetail extends UserRow {
   today: { livesUsed: number; best: number; locked: boolean; coins: number };
   weekCoins: number;
+  weeklyWins: { week: string; rank: number; coins: number; redeemedAt: string | null; redeemedItem: string | null; expiresAt: string }[];
   runs: { id: string; day: string; startedAt: string; durationMs: number | null; score: number; coins: number; status: string; rejectReason: string | null }[];
   vouchers: Voucher[];
+}
+export interface WeeklyWinners {
+  week: string;
+  winners: { rank: number; coins: number; userId: string; name: string; phone: string; redeemedAt: string | null; redeemedItem: string | null; expiresAt: string }[];
 }
 export interface RejectedRun {
   id: string;
@@ -195,6 +200,7 @@ export const api = {
   scores: (days = 7) => call<ScoreStats>('GET', `/admin/stats/scores?days=${days}`),
   config: () => call<GameConfig>('GET', '/admin/config'),
   publishConfig: (patch: unknown) => call<GameConfig>('PUT', '/admin/config', patch),
+  winners: () => call<WeeklyWinners[]>('GET', '/admin/weekly/winners'),
   awardWeek: () => call<{ week: string; issued: number }>('POST', '/admin/weekly/award'),
 };
 

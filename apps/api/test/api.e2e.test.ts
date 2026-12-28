@@ -190,6 +190,15 @@ describe('Dot Board API', () => {
     expect(award.body.issued).toBe(3);
     const twice = await http().post('/admin/weekly/award?week=2026-12-28').set(auth(admin));
     expect(twice.body.issued).toBe(0);
+    // the admin keeps every week's winners: list on the Players page, and on each winner's page
+    const hist = await http().get('/admin/weekly/winners').set(auth(admin));
+    expect(hist.status).toBe(200);
+    expect(hist.body[0].week).toBe('2026-12-28');
+    expect(hist.body[0].winners.map((x: any) => x.rank)).toEqual([1, 2, 3]);
+    expect(hist.body[0].winners[0].coins).toBe(coins.body.rows[0].score);
+    const winnerPage = await http().get(`/admin/users/${hist.body[0].winners[0].userId}`).set(auth(admin));
+    expect(winnerPage.body.weeklyWins[0]).toMatchObject({ week: '2026-12-28', rank: 1 });
+    expect((await http().get('/admin/weekly/winners').set(auth(arun))).status).toBe(403);
 
     const people: Record<string, [string, string]> = {
       Arun: ['9876543210', 'device-arun-0001'],
@@ -214,11 +223,11 @@ describe('Dot Board API', () => {
 
   it('admin can publish a new difficulty config; new runs use it', async () => {
     const c = await http().put('/admin/config').set(auth(admin)).send({ shawarma: { gapPerShawarma: 0.25 } });
-    expect(c.body.version).toBe(2);
+    expect(c.body.version).toBe(3); // built-in default is version 2
     expect(c.body.shawarma.gapPerShawarma).toBe(0.25);
     const t = (await register('9444444444', 'Meena', 'device-m-000001')).body.accessToken;
     const r = await play(t, 60_000);
-    expect(r.start.body.config.version).toBe(2);
+    expect(r.start.body.config.version).toBe(3);
     expect(r.end!.body.status).toBe('valid');
   });
 

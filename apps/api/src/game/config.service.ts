@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { desc, eq } from 'drizzle-orm';
-import { DEFAULT_CONFIG, GameConfig, mergeConfig } from '@dotboard/sim';
+import { DEFAULT_CONFIG, GameConfig, LEGACY_CONFIG_V1, mergeConfig } from '@dotboard/sim';
 import { DB, DB_TOKEN } from '../db/db.module';
 import { gameConfigs } from '../db/schema';
 
@@ -59,6 +59,7 @@ export class ConfigService {
       return row.data as GameConfig;
     }
     if (version === DEFAULT_CONFIG.version) return DEFAULT_CONFIG;
+    if (version === 1) return LEGACY_CONFIG_V1;
     throw new Error('unknown config version ' + version);
   }
 

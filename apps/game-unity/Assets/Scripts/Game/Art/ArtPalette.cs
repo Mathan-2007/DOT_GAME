@@ -63,10 +63,10 @@ namespace DotBoard.Game.Art
             Set(ref bagGold, "BagGold", Gold, 0.45f, Gold * 0.25f);
             Set(ref coin, "Coin", new Color(1f, 0.80f, 0.25f), 0.92f, new Color(1f, 0.62f, 0.12f) * 0.65f);
             Set(ref shawarma, "Shawarma", Gold, 0.5f, Orange * 1.8f);
-            Set(ref laneBed, "LaneBed", new Color(0.60f, 0.52f, 0.44f), 0.18f, new Color(0.14f, 0.10f, 0.07f));
+            Set(ref laneBed, "LaneBed", new Color(0.54f, 0.48f, 0.42f), 0.1f, new Color(0.08f, 0.06f, 0.045f)); // calm: obstacles must pop, not the road
             Set(ref gutter, "Gutter", new Color(0.26f, 0.25f, 0.26f), 0.1f);
-            Set(ref seam, "Seam", new Color(0.42f, 0.36f, 0.31f), 0.1f);
-            Set(ref laneDash, "LaneDash", new Color(0.95f, 0.93f, 0.88f), 0.3f, new Color(0.5f, 0.48f, 0.42f));
+            Set(ref seam, "Seam", new Color(0.46f, 0.41f, 0.36f), 0.1f);
+            Set(ref laneDash, "LaneDash", new Color(0.80f, 0.78f, 0.74f), 0.2f, new Color(0.20f, 0.19f, 0.17f));
             Set(ref kerbOrange, "KerbOrange", Orange, 0.3f, Orange * 0.35f);
             Set(ref coinFace, "CoinFace", new Color(0.86f, 0.58f, 0.12f), 0.85f, new Color(0.7f, 0.38f, 0.05f) * 0.5f);
             Set(ref tortilla, "Tortilla", new Color(0.95f, 0.74f, 0.42f), 0.25f, new Color(0.45f, 0.26f, 0.08f));

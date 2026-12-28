@@ -10,14 +10,15 @@ import { AuditService } from '../common/audit.service';
 /**
  * Weekly coin prize: when the week ends (Sunday 11:59 PM IST) the top 3 coin
  * collectors each get an "Any 1 item" voucher (shawarma, BBQ, loaded fries,
- * juice or ice cream). Runs at 00:05 IST every Monday; safe to run twice.
+ * juice or ice cream). Runs at exactly 12:00 AM IST every Monday, when every player's
+ * weekly coins start again from 0 (coins are kept per week). Safe to run twice.
  */
 @Injectable()
 export class PrizeService {
   private log = new Logger('WeeklyPrize');
   constructor(@Inject(DB_TOKEN) private db: DB, private clock: Clock, private audit: AuditService) {}
 
-  @Cron('5 0 * * 1', { timeZone: 'Asia/Kolkata' })
+  @Cron('0 0 * * 1', { timeZone: 'Asia/Kolkata' })
   async weeklyJob() {
     const week = previousWeek(istWeek(this.clock.now()));
     const n = await this.award(week);

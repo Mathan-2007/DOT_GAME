@@ -1,6 +1,6 @@
 // The delivery boy (README step 5): orange cap and tee, gold delivery bag with an orange dot.
 // Built from primitives at startup and animated procedurally from the runner's state:
-// run cycle phase comes from distance travelled (never frame time), so legs match the ground.
+// run cycle: a natural ~2 strides/s cadence that rises gently over the run (visual only).
 using DotBoard.Runner;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -10,7 +10,8 @@ namespace DotBoard.Game.Art
     public sealed class RunnerAvatar : MonoBehaviour
     {
         public RunnerController runner;
-        public float strideMeters = 2.4f;
+        public float strideMeters = 2.4f; // (unused since the cadence became time-based)
+        float runPhase; double lastRunTime;
 
         Transform body, pelvis, torso, head, legL, legR, armL, armR, kneeL, kneeR, elbowL, elbowR, shadow;
         float crashT = -1, leanVel, lean, rollSpin;
@@ -164,7 +165,11 @@ namespace DotBoard.Game.Art
                 return;
             }
 
-            float phase = (float)(s.Z / strideMeters) * Mathf.PI * 2f;
+            // natural cadence: about 2 strides a second, rising gently with the run (never "turbo" legs)
+            if (s.Time < lastRunTime) runPhase = 0;
+            lastRunTime = s.Time;
+            runPhase += dt * Mathf.PI * 2f * Mathf.Min(2.7f, 1.9f + 0.004f * (float)s.Time);
+            float phase = runPhase;
             if (s.Rolling)
             {
                 rollSpin += dt * 360f / (float)RunnerMotor.RollTime;
@@ -188,7 +193,7 @@ namespace DotBoard.Game.Art
                 body.localRotation = Quaternion.Euler(10, 0, lean);
                 body.localPosition = new Vector3(0, Mathf.Abs(Mathf.Cos(phase)) * 0.07f, 0);
                 body.localScale = Vector3.one;
-                Pose(swing * 40f, -swing * 40f, -swing * 45f, swing * 45f, Mathf.Sin(phase * 2) * 2f, -1, 75f);
+                Pose(swing * 46f, -swing * 46f, -swing * 50f, swing * 50f, Mathf.Sin(phase * 2) * 2f, -1, 80f);
             }
         }
 

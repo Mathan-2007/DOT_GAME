@@ -48,6 +48,7 @@ public final class DotWebView {
                 root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (52 * dp)));
 
                 final WebView web = new WebView(activity);
+                web.setBackgroundColor(Color.rgb(0xF6, 0xF1, 0xE7));
                 WebSettings s = web.getSettings();
                 s.setJavaScriptEnabled(true);
                 s.setDomStorageEnabled(true);
@@ -78,6 +79,7 @@ public final class DotWebView {
                 d.setOnDismissListener(dlg -> { web.destroy(); if (dialog == d) dialog = null; });
                 Window w = d.getWindow();
                 if (w != null) {
+                    w.setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
                     w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
                     w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
                 }

@@ -31,7 +31,8 @@ export interface GameConfig {
   validation: { timeTolMs: number; durationSlackMs: number; maxRunMs: number };
 }
 
-export const DEFAULT_CONFIG: GameConfig = {
+/** The first tuning (version 1): fast early rise, then nearly flat. Kept so old runs still validate. */
+export const LEGACY_CONFIG_V1: GameConfig = {
   version: 1,
   lanes: 3,
   startZ: 40,
@@ -48,6 +49,29 @@ export const DEFAULT_CONFIG: GameConfig = {
   },
   // no real cap: the run is endless, shawarmas just get rarer (each gap is gapPerShawarma s longer)
   shawarma: { firstAt: 0, gapBase: 4.6, gapPerShawarma: 0.21, max: 1000, leadFraction: 0.45 },
+  coins: { chance: 0.55, perRow: 5, spacing: 2.4, dailyCap: 400 },
+  validation: { timeTolMs: 350, durationSlackMs: 2000, maxRunMs: 60 * 60 * 1000 },
+};
+
+export const DEFAULT_CONFIG: GameConfig = {
+  version: 2,
+  lanes: 3,
+  startZ: 40,
+  // speed rises in a straight line (no early jump, no plateau): 13 m/s + 0.1 m/s every second
+  speed: { base: 13, gain: 0, tau: 80, drift: 0.1 },
+  density: {
+    tau: 70,
+    twoLaneBase: 0.1,
+    twoLaneGain: 0.5,
+    tripleGain: 0.35,
+    rowGapBase: 1.25,
+    rowGapGain: 0.5,
+    truckExtra: 6,
+    truckLen: 9,
+  },
+  // no real cap: the run is endless, shawarmas just get rarer (each gap is gapPerShawarma s longer).
+  // Tuned so most players stop around 30 (reached after ~2.5 min, at ~100 km/h and climbing).
+  shawarma: { firstAt: 0, gapBase: 3.6, gapPerShawarma: 0.1, max: 1000, leadFraction: 0.45 },
   coins: { chance: 0.55, perRow: 5, spacing: 2.4, dailyCap: 400 },
   validation: { timeTolMs: 350, durationSlackMs: 2000, maxRunMs: 60 * 60 * 1000 },
 };

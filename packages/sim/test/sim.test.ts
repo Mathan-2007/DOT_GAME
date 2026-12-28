@@ -89,6 +89,6 @@ describe('config merge', () => {
     const c = mergeConfig(DEFAULT_CONFIG, { shawarma: { gapPerShawarma: 0.25, evil: 1 }, speed: { base: 'x' } });
     expect(c.shawarma.gapPerShawarma).toBe(0.25);
     expect((c.shawarma as any).evil).toBeUndefined();
-    expect(c.speed.base).toBe(12);
+    expect(c.speed.base).toBe(DEFAULT_CONFIG.speed.base); // a wrong type is ignored
   });
 });

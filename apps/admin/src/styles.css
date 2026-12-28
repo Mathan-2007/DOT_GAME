@@ -19,7 +19,12 @@
   --radius: 18px;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* phones: no blue flash on tap, no 300 ms double-tap wait, no blue focus ring after a tap */
+button, a, input, select, summary, label { touch-action: manipulation; }
+button:focus, a:focus, summary:focus { outline: none; }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+::selection { background: rgba(217, 169, 58, 0.35); }
 html, body, #root { margin: 0; min-height: 100%; }
 body {
   font-family: Outfit, system-ui, sans-serif;
@@ -59,8 +64,7 @@ button { font: inherit; color: inherit; }
   position: sticky; top: 0; z-index: 5;
   display: flex; align-items: center; gap: 24px;
   padding: 12px 24px;
-  background: rgba(23, 30, 39, 0.92);
-  backdrop-filter: blur(8px);
+  background: rgba(23, 30, 39, 0.98); /* solid: a blur here makes scrolling stutter in the app's WebView */
   border-bottom: 1px solid var(--gold-soft);
 }
 .tabs { display: flex; gap: 6px; flex: 1; }
@@ -301,3 +305,11 @@ button { font: inherit; color: inherit; }
   .logo-tag { display: none; }
   .logo-wrap { height: 44px; }
 }
+
+/* ------------------------------------------------------------ weekly winners */
+.weekly .week-block { margin-top: 14px; }
+.week-head { color: var(--gold); font-weight: 700; font-size: 14px; letter-spacing: 0.5px; margin-bottom: 6px; }
+.wins { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.wins li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--stone-3); }
+.wins .medal { font-size: 20px; line-height: 1; }
+.wins .muted { margin-left: auto; }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RejectedRun, UserDetail, UserRow, api, errorText, fmtDate, fmtDateTime, fmtDuration, fmtPhone } from '../api';
+import { RejectedRun, UserDetail, UserRow, WeeklyWinners, api, errorText, fmtDate, fmtDateTime, fmtDuration, fmtPhone } from '../api';
 import { Confirm, Empty, ErrorLine, VoucherCard, usePoll, useToast } from '../ui/kit';
 
 type Action = { title: string; body: string; yes: string; danger?: boolean; patch: Parameters<typeof api.patchUser>[1]; done: string };
@@ -94,6 +94,23 @@ function PlayerDetail({ id, meId, onChanged }: { id: string; meId: string; onCha
         ))}
       </div>
 
+      {d.weeklyWins.length > 0 && (
+        <>
+          <h3>Weekly coin prizes won</h3>
+          <ul className="wins">
+            {d.weeklyWins.map((w) => (
+              <li key={w.week}>
+                <span className="medal">{['🥇', '🥈', '🥉'][w.rank - 1] ?? `#${w.rank}`}</span>
+                <span>
+                  Week of {weekLabel(w.week)} · <b>{w.coins} coins</b>
+                </span>
+                <span className="muted small">{prizeState(w)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       <h3>Rewards</h3>
       {d.vouchers.length === 0 ? (
         <Empty>No rewards yet.</Empty>
@@ -158,6 +175,73 @@ function PlayerDetail({ id, meId, onChanged }: { id: string; meId: string; onCha
   );
 }
 
+const weekLabel = (monday: string) => {
+  const a = new Date(monday + 'T00:00:00Z');
+  const e = new Date(a.getTime() + 6 * 864e5);
+  const f = (d: Date) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return `${f(a)} – ${f(e)}`;
+};
+const prizeState = (w: { redeemedAt: string | null; redeemedItem: string | null; expiresAt: string }) =>
+  w.redeemedAt ? `Given${w.redeemedItem ? `: ${w.redeemedItem}` : ''}` : new Date(w.expiresAt) < new Date() ? 'Expired, not collected' : 'Not collected yet';
+
+/** Every week's top 3 (kept forever) + the manual "give prizes" button. */
+function WeeklyWinnersCard({ onOpen }: { onOpen: (id: string) => void }) {
+  const list = usePoll(api.winners, 120_000);
+  const [ask, setAsk] = useState(false);
+  const toast = useToast();
+  return (
+    <div className="weekly">
+      <header className="row between">
+        <h2>Weekly coin winners</h2>
+        <button className="btn ghost small-btn" onClick={() => setAsk(true)}>
+          Give last week's prizes now
+        </button>
+      </header>
+      <p className="muted small">
+        Every Monday at 12:00 AM the top 3 coin players of the week get “Any 1 item” (48 hours) and everyone's coins start again from 0. The button is only for when the
+        server was off at that time; pressing it twice does nothing extra.
+      </p>
+      <ErrorLine text={list.error} />
+      {list.data && list.data.length === 0 && <Empty>No weekly winners yet. The first prizes are given next Monday at 12:00 AM.</Empty>}
+      {list.data?.map((w: WeeklyWinners) => (
+        <div key={w.week} className="week-block">
+          <div className="week-head">Week of {weekLabel(w.week)}</div>
+          <ul className="wins">
+            {w.winners.map((x) => (
+              <li key={x.userId}>
+                <span className="medal">{['🥇', '🥈', '🥉'][x.rank - 1] ?? `#${x.rank}`}</span>
+                <button className="link" onClick={() => onOpen(x.userId)}>
+                  {x.name} ··{x.phone.slice(-4)}
+                </button>
+                <b>{x.coins} coins</b>
+                <span className="muted small">{prizeState(x)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {ask && (
+        <Confirm
+          title="Give last week's prizes?"
+          body={<p>Last week's top 3 coin players each get “Any 1 item”, valid 48 hours.</p>}
+          yes="Give prizes"
+          onClose={() => setAsk(false)}
+          onYes={async () => {
+            try {
+              const r = await api.awardWeek();
+              toast(r.issued ? `${r.issued} prizes given for the week of ${weekLabel(r.week)}.` : `That week already had its prizes.`);
+              list.refresh();
+            } catch (e) {
+              toast(errorText(e), 'bad');
+            }
+            setAsk(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 export function Players({ openId, meId, onOpen }: { openId: string | null; meId: string; onOpen: (id: string | null) => void }) {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<UserRow[] | null>(null);
@@ -207,7 +291,7 @@ export function Players({ openId, meId, onOpen }: { openId: string | null; meId:
             <PlayerDetail id={openId} meId={meId} onChanged={() => search(q.trim())} />
           </>
         ) : (
-          <Empty>Pick a player to see their day, rewards and runs.</Empty>
+          <WeeklyWinnersCard onOpen={(id) => onOpen(id)} />
         )}
       </section>
     </div>
