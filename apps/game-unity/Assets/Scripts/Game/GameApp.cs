@@ -360,12 +360,31 @@ namespace DotBoard.Game
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Back(); // Android back button
         }
 
+        // Phone back button: close the dialog (its "no" choice) -> pause a run -> back to home ->
+        // on home / sign-in, ask before leaving (the app goes to the background, nothing is lost).
         void Back()
         {
-            if (ui.Overlay.Visible) return;
+            if (ui.Overlay.Visible) { ui.Overlay.Back(); return; }
             if (ui.Current == ui.Hud) { Pause(true); return; }
             if (ui.Current == ui.Wallet && ui.Wallet.CloseOverlay()) return;
-            if (ui.Current == ui.Wallet || ui.Current == ui.Rank || ui.Current == ui.Result) GoHome();
+            if (ui.Current == ui.Wallet || ui.Current == ui.Rank || ui.Current == ui.Result || ui.Current == ui.RunOver) { GoHome(); return; }
+            if (ui.Current == ui.Home || ui.Current == ui.Login)
+                ui.Overlay.Ask(Loc.T("app.leave"), Loc.T("app.leave.yes"), Loc.T("app.leave.no"), LeaveApp, null);
+        }
+
+        static void LeaveApp()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                activity.Call<bool>("moveTaskToBack", true);
+                return;
+            }
+            catch (Exception e) { Debug.LogException(e); }
+#endif
+            Application.Quit();
         }
 
         void Pause(bool on)

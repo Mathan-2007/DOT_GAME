@@ -96,8 +96,10 @@ namespace DotBoard.Game
             if (runner.Motor != null)
             {
                 var c = runner.Config;
-                double v0 = c.speed.@base, v1 = c.speed.@base + c.speed.gain;
-                float k = Mathf.Clamp01((float)((runner.Motor.Speed - v0) / (v1 - v0)));
+                // widen the lens from the start speed up to the speed ~2 minutes in (any curve shape;
+                // never 0/0: a NaN field of view draws an empty sky)
+                double v0 = c.speed.@base, v1 = c.speed.@base + c.speed.gain + c.speed.drift * 120;
+                float k = v1 - v0 > 0.5 ? Mathf.Clamp01((float)((runner.Motor.Speed - v0) / (v1 - v0))) : 0f;
                 var lens = cam.Lens;
                 kick = Mathf.MoveTowards(kick, 0, Time.deltaTime * 14f);
                 lens.FieldOfView = Mathf.Lerp(fovMin, fovMax, k) + kick;

@@ -36,7 +36,7 @@ namespace DotBoard.Game.UI
         public event Action<string> ServerChanged;
 
         readonly TextField phone, nameField, server;
-        readonly Label error, sub, tagline, note, phoneLabel, nameLabel, serverLabel;
+        readonly Label error, sub, tagline, note, phoneLabel, nameLabel, serverLabel, nameHelp;
         readonly Button go;
         readonly VisualElement serverBox;
         int logoTaps;
@@ -74,7 +74,9 @@ namespace DotBoard.Game.UI
             form.Add(phoneRow);
             form.Add(nameLabel = Ui.Text("", "field-label"));
             nameField = new TextField { maxLength = 20 };
+            nameField.textEdition.hidePlaceholderOnFocus = true;
             form.Add(nameField);
+            form.Add(nameHelp = Ui.Text("", "field-help"));
             form.Add(error = Ui.Text("", "error"));
             form.Add(go = Ui.Btn("", OnGo, "btn-play"));
             form.Add(note = Ui.Text("", "muted", "small", "center-text"));
@@ -131,6 +133,8 @@ namespace DotBoard.Game.UI
             phoneLabel.text = Loc.T("login.phone"); nameLabel.text = Loc.T("login.name");
             go.text = Loc.T("login.go"); note.text = Loc.T("login.note");
             serverLabel.text = Loc.T("login.server");
+            nameField.textEdition.placeholder = Loc.T("login.namehint");
+            nameHelp.text = Loc.T("login.namehelp");
         }
     }
 
@@ -730,6 +734,14 @@ namespace DotBoard.Game.UI
         }
 
         public void SetText(string message) => text.text = message;
+
+        /// <summary>Phone back button on a dialog: the "no" choice if there is one, else OK. Ignored while loading.</summary>
+        public void Back()
+        {
+            if (!Visible || !spinner.ClassListContains("hidden")) return;
+            if (!cancel.ClassListContains("hidden")) { var c = onCancel; Hide(); c?.Invoke(); }
+            else if (!ok.ClassListContains("hidden")) { var o = onOk; Hide(); o?.Invoke(); }
+        }
 
         public void Hide() => this.Show(false);
     }

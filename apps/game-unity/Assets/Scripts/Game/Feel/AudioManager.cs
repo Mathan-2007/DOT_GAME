@@ -108,7 +108,8 @@ namespace DotBoard.Game.Feel
             if (musicFast && runner != null && runner.Motor != null && runner.Motor.Running)
             {
                 var c = runner.Config.speed;
-                float k = Mathf.Clamp01((float)((runner.Motor.Speed - c.@base) / c.gain));
+                double range = c.gain + c.drift * 120;              // start speed -> speed ~2 minutes in
+                float k = range > 0.5 ? Mathf.Clamp01((float)((runner.Motor.Speed - c.@base) / range)) : 0f;
                 target = Mathf.Lerp(musicPitchMin, musicPitchMax, k);
             }
             music.pitch = Mathf.MoveTowards(music.pitch, target * Mathf.Max(0.5f, Time.timeScale), Time.unscaledDeltaTime * 0.5f);

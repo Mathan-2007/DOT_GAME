@@ -46,6 +46,7 @@ namespace DotBoard.EditorTools
         static string Build(string output)
         {
             var android = NamedBuildTarget.Android;
+            AppIcons.Apply();
             PlayerSettings.productName = ProductName;
             PlayerSettings.companyName = "Dot Board";
             PlayerSettings.SetApplicationIdentifier(android, AppId);

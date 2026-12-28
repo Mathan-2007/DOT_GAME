@@ -269,3 +269,9 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--gold); }
 /* Tamil: no wide tracking, keep tiles on one line */
 .lang-ta .btn-play { letter-spacing: 0; font-size: 64px; }
 .lang-ta .tiles Button { font-size: 32px; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+
+/* login: dim example text inside an empty box (never looks like typed text), help line under it */
+.unity-base-text-field__input--placeholder, .unity-base-text-field__input--placeholder > TextElement {
+    color: rgba(201, 206, 214, 0.38); -unity-font-style: normal;
+}
+.field-help { font-size: 26px; color: #9AA3AE; margin: -4px 4px 10px 4px; white-space: normal; }
