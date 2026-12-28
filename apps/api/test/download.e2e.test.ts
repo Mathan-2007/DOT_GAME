@@ -51,6 +51,15 @@ describe('/download', () => {
     expect(file.headers.location).toBe('https://example.com/releases/latest/download/DotBoard.apk');
   });
 
+  it('tells the app the latest version for in-app updates', async () => {
+    delete process.env.APP_REPO;
+    expect((await request(app).get('/download/latest.json').set('Host', 'shop.example.com')).body).toEqual({ version: null, url: null });
+    process.env.APP_VERSION = '1.2.3';
+    const r = await request(app).get('/download/latest.json').set('Host', 'shop.example.com');
+    delete process.env.APP_VERSION;
+    expect(r.body).toEqual({ version: '1.2.3', url: 'http://shop.example.com/download/DotBoard.apk' });
+  });
+
   it('prints a poster whose QR points at this server', async () => {
     const page = await request(app).get('/poster').set('Host', 'shop.example.com');
     expect(page.status).toBe(200);

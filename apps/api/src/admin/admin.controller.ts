@@ -238,7 +238,7 @@ export class AdminController {
       .from(vouchers)
       .innerJoin(users, eq(users.id, vouchers.userId))
       .where(eq(vouchers.kind, 'weekly'))
-      .orderBy(desc(vouchers.week), vouchers.rank)
+      .orderBy(desc(vouchers.issuedAt), desc(vouchers.week), vouchers.rank)
       .limit(3 * 104); // two years of weeks
     const weeks: { week: string; winners: typeof rows }[] = [];
     for (const r of rows) {
@@ -247,6 +247,12 @@ export class AdminController {
       else weeks.push({ week: r.week!, winners: [r] });
     }
     return weeks;
+  }
+
+  /** End the current week now: this week's top 3 get their prize and every player's coins go to 0. */
+  @Post('weekly/end-now')
+  endNow(@CurrentUser() u: AuthUser) {
+    return this.prize.endWeekNow(u.id);
   }
 
   /** Run the weekly prize by hand (default: last week). Safe to repeat. */

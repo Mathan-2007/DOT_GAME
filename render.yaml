@@ -40,6 +40,9 @@ services:
       # the APK is not in git: /download/DotBoard.apk redirects here (latest GitHub release asset)
       - key: APK_URL
         value: https://github.com/Mathan-2007/DOT_GAME/releases/latest/download/DotBoard.apk
+      # in-app updates: the app offers the newest release (tag vX.Y.Z) of this repo
+      - key: APP_REPO
+        value: Mathan-2007/DOT_GAME
       - key: ADMIN_PHONES
         sync: false
       - key: ADMIN_LOGINS

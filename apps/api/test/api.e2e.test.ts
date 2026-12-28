@@ -219,6 +219,19 @@ describe('Dot Board API', () => {
     expect(noItem.body.code).toBe('PICK_ITEM');
     const ok = await http().post('/admin/vouchers/redeem').set(auth(admin)).send({ token: prize.qr, item: 'Ice cream' });
     expect(ok.body.redeemedItem).toBe('Ice cream');
+
+    // "End this week now": this week's top 3 get a prize, then everyone's coins go back to 0
+    expect((await http().post('/admin/weekly/end-now').set(auth(arun))).status).toBe(403);
+    const end = await http().post('/admin/weekly/end-now').set(auth(admin));
+    expect(end.status).toBe(201);
+    expect(end.body).toMatchObject({ week: '2026-12-28#2', issued: 3 });
+    expect(end.body.reset).toBeGreaterThanOrEqual(4);
+    expect((await http().get('/leaderboard/coins?week=2026-12-28').set(auth(arun))).body.rows).toEqual([]);
+    expect((await http().get('/me/today').set(auth(arun))).body.coinsThisWeek).toBe(0);
+    const hist2 = await http().get('/admin/weekly/winners').set(auth(admin));
+    expect(hist2.body[0].week).toBe('2026-12-28#2');                   // newest round first
+    // the Monday prize for this week still comes later, from coins earned after the reset (none yet)
+    expect((await http().post('/admin/weekly/award?week=2026-12-28').set(auth(admin))).body.issued).toBe(0);
   });
 
   it('admin can publish a new difficulty config; new runs use it', async () => {

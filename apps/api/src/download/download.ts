@@ -1,6 +1,8 @@
 // GET /poster          -> printable A4 shop poster with a QR code to this server's /download
 // GET /download/qr.svg  -> just the QR code
 // GET /download        -> install page (logo, button, steps in English + Tamil)
+// GET /download/latest.json -> {version, url}: the app compares version with its own and offers
+//   an in-app update (APP_VERSION env, else the tag of the latest GitHub release of APP_REPO)
 // GET /download/DotBoard.apk -> the signed APK (APK_PATH, default apps/game-unity/Builds/DotBoard.apk)
 //   or, on a cloud server without the file, a redirect to APK_URL (e.g. a GitHub release asset)
 import type { Express, Request, Response } from 'express';
@@ -19,6 +21,11 @@ export function mountDownload(app: Express, root: string) {
   });
   // the QR always points at the server it was printed from (https on Render via trust proxy)
   const installUrl = (req: Request) => process.env.PUBLIC_URL?.replace(/\/$/, '') ?? `${req.protocol}://${req.get('host')}`;
+  app.get('/download/latest.json', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    const version = await latestVersion();
+    res.json({ version, url: version ? installUrl(req) + '/download/DotBoard.apk' : null });
+  });
   const qr = (url: string) => QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#171E27', light: '#FFFFFF' } });
   app.get('/download/qr.svg', async (req: Request, res: Response) => {
     res.setHeader('Content-Type', 'image/svg+xml');
@@ -35,6 +42,29 @@ export function mountDownload(app: Express, root: string) {
     res.setHeader('Cache-Control', 'no-cache');
     res.send(page(st ? { mb: st.size / 1048576, at: st.mtime } : null, !!apkUrl));
   });
+}
+
+// Latest app version, cached 5 min so GitHub's API limit (60/h per IP) is never hit.
+let cached: { at: number; version: string | null } | null = null;
+export async function latestVersion(): Promise<string | null> {
+  if (process.env.APP_VERSION) return process.env.APP_VERSION;
+  const repo = process.env.APP_REPO;
+  if (!repo) return null;
+  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.version;
+  let version: string | null = cached?.version ?? null;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'dotboard-api' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (r.ok) {
+      const tag = String(((await r.json()) as { tag_name?: string }).tag_name ?? '');
+      const m = /^v?(\d+(\.\d+){1,3})$/.exec(tag);
+      if (m) version = m[1];
+    }
+  } catch { /* keep the last known version */ }
+  cached = { at: Date.now(), version };
+  return version;
 }
 
 function page(apk: { mb: number; at: Date } | null, remote = false) {

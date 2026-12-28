@@ -139,6 +139,13 @@ namespace DotBoard.Game.UI
             // ---- common
             ["common.loading"] = ("Loading…", "ஏற்றுகிறது…"),
             ["common.retry"] = ("Retry", "மீண்டும் முயல்க"),
+            ["update.ask"] = ("A new version of Dot Board ({0}) is ready.\nYour account, coins and vouchers stay.", "டாட் போர்டு புதிய பதிப்பு ({0}) தயார்.\nஉங்கள் கணக்கு, நாணயங்கள், வவுச்சர்கள் அப்படியே இருக்கும்."),
+            ["update.yes"] = ("Update", "புதுப்பி"),
+            ["update.later"] = ("Later", "பிறகு"),
+            ["update.downloading"] = ("Downloading the update… {0}%", "புதுப்பிப்பு பதிவிறக்கம்… {0}%"),
+            ["update.install"] = ("Tap Install on the next screen.\nIf asked, allow Dot Board to install apps, then come back.", "அடுத்த திரையில் Install அழுத்தவும்."),
+            ["update.again"] = ("Install again", "மீண்டும் நிறுவு"),
+            ["update.failed"] = ("The update could not be downloaded. Check your internet.", "புதுப்பிப்பை பதிவிறக்க முடியவில்லை."),
             ["common.ok"] = ("OK", "சரி"),
             ["common.cancel"] = ("Cancel", "ரத்து"),
             ["common.close"] = ("Close", "மூடு"),

@@ -202,6 +202,7 @@ export const api = {
   publishConfig: (patch: unknown) => call<GameConfig>('PUT', '/admin/config', patch),
   winners: () => call<WeeklyWinners[]>('GET', '/admin/weekly/winners'),
   awardWeek: () => call<{ week: string; issued: number }>('POST', '/admin/weekly/award'),
+  endWeekNow: () => call<{ week: string; issued: number; reset: number }>('POST', '/admin/weekly/end-now'),
 };
 
 /** Text for every error code the panel can see. */

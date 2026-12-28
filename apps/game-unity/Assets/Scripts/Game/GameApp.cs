@@ -101,6 +101,7 @@ namespace DotBoard.Game
             {
                 await settings.Resolve();
                 api.BaseUrl = settings.ApiUrl;
+                if (await OfferUpdate()) return;
                 await FlushPending();
                 if (!api.HasSession) { ui.Overlay.Hide(); ShowLogin(); return; }
                 if (await api.Resume()) await GoHomeAsync();
@@ -109,6 +110,42 @@ namespace DotBoard.Game
             catch (ApiException e) when (e.IsNetwork) { Offline(Boot); }
             catch (Exception e) { Debug.LogException(e); ui.Overlay.Message(Loc.Error("GENERIC"), Boot, Loc.T("common.retry")); }
         }
+
+        // ------------------------------------------------------------------ in-app update
+
+        AppUpdater.Latest update;
+
+        /// <summary>Newer app on the server: ask once per launch. True while the update is running (boot waits).</summary>
+        async Awaitable<bool> OfferUpdate()
+        {
+            if (update != null) return false;                   // already offered this launch
+            var latest = await AppUpdater.Check(settings.ApiUrl);
+            if (latest == null) return false;
+            update = latest;
+            bool? choice = null;
+            ui.Overlay.Ask(Loc.F("update.ask", latest.version), Loc.T("update.yes"), Loc.T("update.later"),
+                () => choice = true, () => choice = false);
+            while (choice == null) await Awaitable.NextFrameAsync();
+            if (choice == false) { ui.Overlay.Loading(); return false; }
+            ui.Overlay.Loading(Loc.F("update.downloading", 0));
+            AppUpdater.Install(latest.url, name, nameof(OnUpdateProgress));
+            return true;
+        }
+
+        /// <summary>Android (DotUpdater.java) calls this by name: "p:0.42", "ok" or "fail:reason".</summary>
+        public void OnUpdateProgress(string msg)
+        {
+            if (msg.StartsWith("p:") && float.TryParse(msg.Substring(2), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float p))
+                ui.Overlay.SetText(Loc.F("update.downloading", Mathf.RoundToInt(p * 100)));
+            else if (msg == "ok")
+                AskInstall();
+            else
+                ui.Overlay.Ask(Loc.T("update.failed"), Loc.T("common.retry"), Loc.T("update.later"), () => { update = null; Boot(); }, () => Boot());
+        }
+
+        // after the download: the installer is open; if the customer backs out they can open it again or play on
+        void AskInstall() => ui.Overlay.Ask(Loc.T("update.install"), Loc.T("update.again"), Loc.T("update.later"),
+            () => { AppUpdater.OpenInstaller(); AskInstall(); }, () => Boot());
 
         void Offline(Action retry) => ui.Overlay.Message(Loc.T("common.offline") + "\n" + settings.ApiUrl, retry, Loc.T("common.retry"));
 

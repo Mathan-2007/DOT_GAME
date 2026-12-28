@@ -175,11 +175,13 @@ function PlayerDetail({ id, meId, onChanged }: { id: string; meId: string; onCha
   );
 }
 
-const weekLabel = (monday: string) => {
+/** "28 Dec – 3 Jan"; a round the admin ended early ("2026-12-28#2") adds "(ended early)". */
+const weekLabel = (round: string) => {
+  const [monday, early] = round.split('#');
   const a = new Date(monday + 'T00:00:00Z');
   const e = new Date(a.getTime() + 6 * 864e5);
   const f = (d: Date) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  return `${f(a)} – ${f(e)}`;
+  return `${f(a)} – ${f(e)}${early ? ' (ended early)' : ''}`;
 };
 const prizeState = (w: { redeemedAt: string | null; redeemedItem: string | null; expiresAt: string }) =>
   w.redeemedAt ? `Given${w.redeemedItem ? `: ${w.redeemedItem}` : ''}` : new Date(w.expiresAt) < new Date() ? 'Expired, not collected' : 'Not collected yet';
@@ -194,12 +196,12 @@ function WeeklyWinnersCard({ onOpen }: { onOpen: (id: string) => void }) {
       <header className="row between">
         <h2>Weekly coin winners</h2>
         <button className="btn ghost small-btn" onClick={() => setAsk(true)}>
-          Give last week's prizes now
+          End this week now
         </button>
       </header>
       <p className="muted small">
-        Every Monday at 12:00 AM the top 3 coin players of the week get “Any 1 item” (48 hours) and everyone's coins start again from 0. The button is only for when the
-        server was off at that time; pressing it twice does nothing extra.
+        Every Monday at 12:00 AM the top 3 coin players of the week get “Any 1 item” (48 hours) and everyone's coins start again from 0.
+        “End this week now” does the same straight away; the Monday prize then counts only coins collected after it.
       </p>
       <ErrorLine text={list.error} />
       {list.data && list.data.length === 0 && <Empty>No weekly winners yet. The first prizes are given next Monday at 12:00 AM.</Empty>}
@@ -222,14 +224,14 @@ function WeeklyWinnersCard({ onOpen }: { onOpen: (id: string) => void }) {
       ))}
       {ask && (
         <Confirm
-          title="Give last week's prizes?"
-          body={<p>Last week's top 3 coin players each get “Any 1 item”, valid 48 hours.</p>}
-          yes="Give prizes"
+          title="End this week now?"
+          body={<p>This week's top 3 coin players each get “Any 1 item” (valid 48 hours), and every player's coins go back to 0. This cannot be undone.</p>}
+          yes="End week and give prizes"
           onClose={() => setAsk(false)}
           onYes={async () => {
             try {
-              const r = await api.awardWeek();
-              toast(r.issued ? `${r.issued} prizes given for the week of ${weekLabel(r.week)}.` : `That week already had its prizes.`);
+              const r = await api.endWeekNow();
+              toast(r.issued ? `${r.issued} prizes given. Everyone's coins are back to 0.` : `No one had coins this week. Coins are back to 0.`);
               list.refresh();
             } catch (e) {
               toast(errorText(e), 'bad');

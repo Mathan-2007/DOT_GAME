@@ -37,10 +37,14 @@ play. Rare golden shawarmas = score. Coins = weekly ranking.
   99+ = 1 free shawarma (max 5 free per day shop-wide, then Rs 98 off). Cost Rs 35.
   Rules live in `REWARDS` / `scoreReward()` in apps/api/src/game/config.service.ts.
 - Coins: daily cap 400. Weekly coin board (Monday-Sunday IST); everyone starts the week at 0.
-  Monday 12:00 AM IST (or the admin's "Give last week's prizes now" on the Players page):
-  top 3 of the week that ended each get an "Any 1 item" voucher (shawarma, BBQ, loaded fries,
-  juice or ice cream), valid 48 h. Admin picks the item at redeem. Past winners are listed on
-  the Players page and on each player's page (GET /admin/weekly/winners), not in Settings.
+  Monday 12:00 AM IST (hourly catch-up if the server slept): top 3 of the week that ended each
+  get an "Any 1 item" voucher (shawarma, BBQ, loaded fries, juice or ice cream), valid 48 h.
+  Admin picks the item at redeem. "End this week now" (Players page) gives this week's top 3
+  their prize at once (round "YYYY-MM-DD#n") and sets every player's coins to 0. Past winners
+  are listed on the Players page and each player's page (GET /admin/weekly/winners), not in Settings.
+- In-app update: the app reads GET /download/latest.json (APP_VERSION, else latest GitHub release
+  tag of APP_REPO) and offers Update -> downloads the APK -> Android installer (one tap, data kept).
+  Release tags must be vX.Y.Z matching the APK's version.
 - Two leaderboards: Shawarma (today) and Coins (this week). Names show as
   "First ··47" (last two phone digits).
 - Expired vouchers show greyed with an EXPIRED stamp, like GPay.
