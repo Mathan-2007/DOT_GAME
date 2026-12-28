@@ -3,7 +3,7 @@
 # before it is saved on the "backups" branch. Only someone with BACKUP_PASSPHRASE can open it.
 #
 # Repo secrets (Settings -> Secrets and variables -> Actions -> New repository secret):
-#   DATABASE_URL       Render -> dotboard-db -> Connect -> "External Database URL"
+#   DATABASE_URL       the Neon connection string (console.neon.tech -> project -> Connect)
 #   BACKUP_PASSPHRASE  a long password you keep safe (without it the backups cannot be opened)
 #
 # Restore:  gpg -d dotboard-YYYY-MM-DD.sql.gz.gpg | gunzip | psql "<database url>"
