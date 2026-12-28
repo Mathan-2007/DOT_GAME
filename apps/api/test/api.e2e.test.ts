@@ -403,6 +403,10 @@ describe('Dot Board API', () => {
       expect((await http().get(`/admin/users/${id}`).set(auth(panel))).status).toBe(404);
       // the phone's saved session no longer works (the app then shows the sign-in page)
       expect((await http().post('/auth/refresh').send({ refreshToken: g.body.refreshToken })).body.code).toBe('REFRESH_INVALID');
+      // a game screen still open on the phone gets "removed", not a server error
+      const stale = await http().get('/me/today').set(auth(g.body.accessToken));
+      expect(stale.status).toBe(401);
+      expect(stale.body.code).toBe('ACCOUNT_REMOVED');
       // signing in again = a brand-new player with nothing from before
       const again = await register('9666666601', 'Gopi', 'device-gopi-0001');
       expect(again.status).toBe(201);

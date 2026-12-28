@@ -58,7 +58,7 @@ public final class DotWebView {
                     private boolean handle(String u) {
                         if (u == null || !u.startsWith("dotboard://")) return false;
                         d.dismiss();
-                        if (u.startsWith("dotboard://play") && unityObject != null) UnityPlayer.UnitySendMessage(unityObject, unityMethod, "play");
+                        if (u.startsWith("dotboard://play") && unityObject != null) UnityPlayer.UnitySendMessage(unityObject, unityMethod, u); // carries ?t=<panel token>
                         return true;
                     }
                     @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {

@@ -1,4 +1,4 @@
-"""App icon (Dot Board signature: gold wrap + orange seal in a gold ring on stone).
+"""App icon (Dot Board signature: the gold wrap with its orange seal on stone).
 
     python make_icon.py        (needs Pillow)
 
@@ -44,21 +44,19 @@ def bold_wrap(h):
     return out
 
 def foreground(n, scale):
-    fg=Image.new('RGBA',(n,n),(0,0,0,0)); d=ImageDraw.Draw(fg)
-    R=n*0.5*scale; c=n/2; lw=max(2,int(n*0.022))
-    d.ellipse((c-R,c-R,c+R,c+R),outline=GOLD,width=lw)          # gold ring (coin rim)
-    d.ellipse((c-R+lw*1.8,c-R+lw*1.8,c+R-lw*1.8,c+R-lw*1.8),outline=GOLD2+(110,),width=max(1,lw//3))
-    wr=bold_wrap(int(R*1.62))
-    fg.alpha_composite(wr,(int(c-wr.width/2),int(c-wr.height/2+R*0.02)))
+    # just the wrap (no ring): as tall as the safe zone allows
+    fg=Image.new('RGBA',(n,n),(0,0,0,0)); c=n/2
+    wr=bold_wrap(int(n*scale))
+    fg.alpha_composite(wr,(int(c-wr.width/2),int(c-wr.height/2)))
     return fg
 
 # legacy / round: full icon 1024
 n=1024
-icon=background(n).convert('RGBA'); icon.alpha_composite(foreground(n,0.80))
+icon=background(n).convert('RGBA'); icon.alpha_composite(foreground(n,0.78))
 icon.convert('RGB').save(OUT+'/AppIcon.png')
 # adaptive: 432 layers (safe zone = inner 66%)
 background(432).save(OUT+'/AppIconBack.png')
-foreground(432,0.60).save(OUT+'/AppIconFore.png')
+foreground(432,0.62).save(OUT+'/AppIconFore.png')
 # preview: launcher sizes + circle mask
 prev=Image.new('RGB',(900,320),(240,240,240))
 for i,s in enumerate([192,96,48]):

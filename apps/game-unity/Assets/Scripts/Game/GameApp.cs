@@ -45,7 +45,13 @@ namespace DotBoard.Game
             QualityTier.Apply(QualityTier.Detect(), mainCamera != null ? mainCamera : Camera.main, sun, track);
             settings = GameSettings.Load();
             api = new ApiClient(settings.ApiUrl);
-            api.SignedOut += e => { ui.Overlay.Hide(); ui.Login.Prefill(null, null); ShowLogin(); ui.Login.SetError(Loc.Error(e.Code)); };
+            api.SignedOut += e =>
+            {
+                // reset / removed at the counter: drop the run being sent and go to an empty sign-in page
+                ClearPending(); run = null; sendingEnd = false;
+                if (runner.Mode != RunMode.Idle) runner.ShowIdle();
+                ui.Overlay.Hide(); ui.Login.Prefill(null, null); ShowLogin(); ui.Login.SetError(Loc.Error(e.Code));
+            };
         }
 
         void Start()
@@ -209,11 +215,24 @@ namespace DotBoard.Game
         }
 
         /// <summary>"Play game" in the admin panel (Android calls this by name). Admins play unlimited practice runs.</summary>
-        public async void OnPanelPlay(string _)
+        public async void OnPanelPlay(string link)
         {
             ui.Overlay.Loading();
             try
             {
+                // dotboard://play?t=<panel token>: play as the staff member signed in to the panel,
+                // even when they signed in inside the panel and not on the app's login page
+                string t = PanelToken(link);
+                if (!string.IsNullOrEmpty(t))
+                {
+                    var who = await api.PanelUser(t);
+                    if (who != null && !string.IsNullOrEmpty(who.phone))
+                    {
+                        staffPhone = who.phone;
+                        staffName = string.IsNullOrEmpty(who.name) ? "Admin" : who.name.Split('@')[0].Trim();
+                        staffToken = t;
+                    }
+                }
                 // signed in to the panel only: make the game session for the same phone (links this device)
                 if (!string.IsNullOrEmpty(staffPhone) && (!api.HasSession || TokenStore.Phone != staffPhone))
                 {
@@ -224,6 +243,16 @@ namespace DotBoard.Game
             }
             catch (ApiException e) { ui.Overlay.Hide(); ShowLogin(); ui.Login.SetError(Loc.Error(e.Code)); }
             catch (Exception e) { Debug.LogException(e); ui.Overlay.Hide(); ShowLogin(); ui.Login.SetError(Loc.Error("GENERIC")); }
+        }
+
+        static string PanelToken(string link)
+        {
+            if (string.IsNullOrEmpty(link)) return null;
+            int i = link.IndexOf("t=", StringComparison.Ordinal);
+            if (i < 0) return null;
+            string t = link.Substring(i + 2);
+            int amp = t.IndexOf('&');
+            return Uri.UnescapeDataString(amp >= 0 ? t.Substring(0, amp) : t);
         }
 
         // ------------------------------------------------------------------ home / menus
@@ -295,7 +324,7 @@ namespace DotBoard.Game
             {
                 await FlushPending();
                 run = await api.StartRun();          // the life is spent here (server rule)
-                livesBeforeRun = run.livesLeft + 1;
+                livesBeforeRun = run.practice ? run.livesLeft : run.livesLeft + 1;
                 if (today != null) today.livesLeft = run.livesLeft;
                 SavePending(new RunReport { durationMs = 1 }, final: false);
                 ui.Overlay.Hide();
@@ -367,7 +396,14 @@ namespace DotBoard.Game
             if (ui.Overlay.Visible) { ui.Overlay.Back(); return; }
             if (ui.Current == ui.Hud) { Pause(true); return; }
             if (ui.Current == ui.Wallet && ui.Wallet.CloseOverlay()) return;
-            if (ui.Current == ui.Wallet || ui.Current == ui.Rank || ui.Current == ui.Result || ui.Current == ui.RunOver) { GoHome(); return; }
+            if (ui.Current == ui.Wallet || ui.Current == ui.Rank || ui.Current == ui.Result)
+            {
+                var prev = ui.PopBack();                 // the page you came from, else Home
+                if (prev == null) GoHome();
+                else { ui.Show(prev); ui.PopBack(); }   // Show() remembered the page we left: drop it
+                return;
+            }
+            if (ui.Current == ui.RunOver) { GoHome(); return; }
             if (ui.Current == ui.Home || ui.Current == ui.Login)
                 ui.Overlay.Ask(Loc.T("app.leave"), Loc.T("app.leave.yes"), Loc.T("app.leave.no"), LeaveApp, null);
         }
@@ -410,7 +446,7 @@ namespace DotBoard.Game
             SavePending(report, final: true);
             sound.SetMusicRun(false);
             await WaitReal(0.9f); // let the crash read
-            ui.RunOver.ShowPending(s.Crash, s.Shawarmas, s.Coins, livesBeforeRun);
+            ui.RunOver.ShowPending(s.Crash, s.Shawarmas, s.Coins, livesBeforeRun, run.practice);
             ui.Show(ui.RunOver);
 
             for (int attempt = 0; ; attempt++)

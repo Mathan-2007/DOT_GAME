@@ -69,10 +69,30 @@ namespace DotBoard.Game.UI
             foreach (var s in screens) s.Relabel();
         }
 
+        // Back history (like Instagram): Home is the root. Opening Rank / Wallet / Result from Home or from
+        // another of those pages remembers where you came from; the phone's back button goes there.
+        readonly System.Collections.Generic.List<AppScreen> history = new System.Collections.Generic.List<AppScreen>();
+        bool IsPage(AppScreen s) => s == Rank || s == Wallet || s == Result;
+
         public void Show(AppScreen s)
         {
+            if (s == null || s == Home || s == Login || s == Hud) history.Clear();
+            else if (IsPage(s) && s != Current && (Current == Home || IsPage(Current)))
+            {
+                history.Remove(s);                      // no loops: Rank -> Wallet -> Rank keeps one Rank
+                history.Add(Current);
+            }
             Current = s;
             foreach (var x in screens) x.SetShown(x == s);
+        }
+
+        /// <summary>The page to go back to (null = go Home).</summary>
+        public AppScreen PopBack()
+        {
+            if (history.Count == 0) return null;
+            var prev = history[history.Count - 1];
+            history.RemoveAt(history.Count - 1);
+            return prev == Home ? null : prev;
         }
     }
 }

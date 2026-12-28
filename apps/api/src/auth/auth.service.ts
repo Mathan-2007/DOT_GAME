@@ -46,6 +46,12 @@ export class AuthService {
     } else if (user.deviceId !== deviceId) {
       throw new ConflictException({ code: 'DEVICE_MISMATCH', message: 'This number is linked to another phone. Ask at the counter to move it.' });
     }
+    // a staff number that first signed up as a customer becomes an admin once its Staff ID is proven
+    // (practice runs + the Counter button in the app)
+    if (staff && user.role !== 'admin') {
+      [user] = await this.db.update(users).set({ role: 'admin' }).where(eq(users.id, user.id)).returning();
+      await this.audit.log(user.id, 'user.staff_promoted', user.id);
+    }
     return this.issue(user.id, user.role, deviceId, user.name);
   }
 

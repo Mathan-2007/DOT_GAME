@@ -38,11 +38,15 @@ export class AuthGuard implements CanActivate {
     }
     req.user = { id: payload.sub, role: payload.role } satisfies AuthUser;
 
+    // the player may have been removed at the counter since this token was made: the app then
+    // goes back to its sign-in page (its refresh token is gone too)
+    const [u] = await this.db.select({ role: users.role }).from(users).where(eq(users.id, payload.sub));
+    if (!u) throw new UnauthorizedException({ code: 'ACCOUNT_REMOVED' });
+
     if (this.reflector.getAllAndOverride<boolean>(ADMIN, targets)) {
-      // only a panel sign-in (phone + ADMIN_PASSWORD) opens admin routes; a game sign-in has no OTP
+      // only a panel sign-in (phone + Staff ID) opens admin routes; a game sign-in has no OTP
       if (!payload.adm) throw new ForbiddenException({ code: 'ADMIN_LOGIN_NEEDED' });
-      const [u] = await this.db.select({ role: users.role }).from(users).where(eq(users.id, payload.sub));
-      if (u?.role !== 'admin') throw new ForbiddenException({ code: 'ADMIN_ONLY' });
+      if (u.role !== 'admin') throw new ForbiddenException({ code: 'ADMIN_ONLY' });
       req.user.role = 'admin';
     }
     return true;

@@ -81,7 +81,8 @@ export function App() {
               ))}
             </nav>
             {IN_APP && (
-              <a className="btn small-btn play-game" href="dotboard://play">
+              // the panel sign-in goes with it, so the game opens as this staff member (Counter button, practice runs)
+              <a className="btn small-btn play-game" href={`dotboard://play?t=${encodeURIComponent(session.accessToken)}`}>
                 ▶ Play game
               </a>
             )}

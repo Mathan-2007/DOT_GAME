@@ -88,12 +88,24 @@ namespace DotBoard.Game.UI
             serverBox.Add(server);
             serverBox.Show(false);
             form.Add(serverBox);
+            foreach (var f in new[] { phone, nameField, server }) NormalEditing(f);
             Relabel();
 
             // Phone keyboard: lift the form above it (and hide the logo to make room), so the
             // box being typed in is never behind the keyboard.
             this.page = page; this.hero = hero;
             schedule.Execute(FitKeyboard).Every(100);
+        }
+
+        /// <summary>Edit like a normal phone text box: tap puts the cursor where you tap (no select-all),
+        /// and Android's own input line above the keyboard is shown, with its cursor and selection handles.</summary>
+        static void NormalEditing(TextField f)
+        {
+            f.textSelection.selectAllOnFocus = false;
+            f.textSelection.selectAllOnMouseUp = false;
+            f.textSelection.doubleClickSelectsWord = true;
+            f.textEdition.hideMobileInput = false;
+            f.textEdition.autoCorrection = false;
         }
 
         readonly VisualElement page, hero;
@@ -442,7 +454,7 @@ namespace DotBoard.Game.UI
         }
 
         /// <summary>Show the local result right away while the server checks the run.</summary>
-        public void ShowPending(CrashKind kind, int shawarmas, int coinCount, int livesBefore)
+        public void ShowPending(CrashKind kind, int shawarmas, int coinCount, int livesBefore, bool practice = false)
         {
             crash = kind;
             title.text = Loc.T("over." + kind);
@@ -452,8 +464,9 @@ namespace DotBoard.Game.UI
             best.text = "";
             status.text = Loc.T("over.sending");
             spinner.Show(true);
+            livesBefore = Mathf.Clamp(livesBefore, 0, 3);
             for (int i = 0; i < 3; i++) hearts[i].Full = i < livesBefore;
-            if (livesBefore > 0) hearts[livesBefore - 1].Crack(); // the life this run used
+            if (livesBefore > 0 && !practice) hearts[livesBefore - 1].Crack(); // the life this run used (practice uses none)
             again.Show(false); home.Show(false); result.Show(false);
         }
 

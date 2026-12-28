@@ -64,6 +64,17 @@ namespace DotBoard.Game.Net
             return r?.accessToken;
         }
 
+        /// <summary>Who a panel token belongs to (GET /v1/admin/me with that token). Null if it is not valid.</summary>
+        public async Awaitable<UserDto> PanelUser(string panelToken)
+        {
+            using var req = UnityWebRequest.Get(BaseUrl + "/v1/admin/me");
+            req.SetRequestHeader("Authorization", "Bearer " + panelToken);
+            req.timeout = 15;
+            await req.SendWebRequest();
+            if (req.result == UnityWebRequest.Result.ConnectionError) throw new ApiException("NETWORK", 0, null, req.error);
+            return req.responseCode == 200 ? JsonConvert.DeserializeObject<UserDto>(req.downloadHandler.text, Json) : null;
+        }
+
         /// <summary>True when GET {url}/health answers within the timeout.</summary>
         public static async Awaitable<bool> Healthy(string url, int timeoutSeconds = 3)
         {

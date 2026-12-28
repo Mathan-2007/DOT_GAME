@@ -166,6 +166,7 @@ namespace DotBoard.Game.UI
             ["err.NETWORK"] = ("No internet connection. Check Wi-Fi or mobile data.", "இணைய இணைப்பு இல்லை. Wi-Fi அல்லது மொபைல் டேட்டாவைச் சரிபார்க்கவும்."),
             ["err.VALIDATION"] = ("Please check your details.", "உங்கள் விவரங்களைச் சரிபார்க்கவும்."),
             ["err.DEVICE_HAS_ACCOUNT"] = ("This phone already has a Dot Board account.", "இந்த கைபேசியில் ஏற்கனவே டாட் போர்டு கணக்கு உள்ளது."),
+            ["err.ACCOUNT_REMOVED"] = ("Your account was reset at the shop counter. Please sign in again.", "உங்கள் கணக்கு கடையில் மீட்டமைக்கப்பட்டது. மீண்டும் உள்நுழையவும்."),
             ["err.ACCOUNT_RESET"] = ("Your account was reset at the shop counter. Please sign in again.", "உங்கள் கணக்கு கடையில் மீட்டமைக்கப்பட்டது. மீண்டும் உள்நுழையவும்."),
             ["err.PHONE_SIGNED_IN"] = ("This number is already signed in. Only the shop admin can reset it.", "இந்த எண் ஏற்கனவே உள்நுழைந்துள்ளது."),
             ["err.DEVICE_MISMATCH"] = ("This number is already signed in on another phone. Only the shop admin can reset it.", "இந்த எண் வேறு கைபேசியுடன் இணைக்கப்பட்டுள்ளது. மாற்ற கவுண்டரில் கேளுங்கள்."),
