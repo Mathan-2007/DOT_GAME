@@ -19,6 +19,18 @@ mergeInto(LibraryManager.library, {
     var ua = navigator.userAgent || '';
     return (/iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) ? 1 : 0;
   },
+  // share of the game's canvas hidden by the phone keyboard (0..1): Chrome's VirtualKeyboard API when it
+  // reports a size, else the visual viewport (shrinks above the keyboard in Chrome, Firefox and Safari)
+  DotWeb_KeyboardShare: function () {
+    var c = document.getElementById('game');
+    if (!c) return 0;
+    var r = c.getBoundingClientRect();
+    if (r.height <= 0) return 0;
+    var hidden = 0, vk = navigator.virtualKeyboard;
+    if (vk && vk.boundingRect && vk.boundingRect.height > 0) hidden = r.bottom - vk.boundingRect.top;
+    else if (window.visualViewport) hidden = r.bottom - (visualViewport.offsetTop + visualViewport.height);
+    return hidden > 40 ? Math.min(0.7, hidden / r.height) : 0;
+  },
   // the loading screen stays up until the game draws its first screen
   DotWeb_Ready: function () {
     if (typeof window.dotboardReady === 'function') window.dotboardReady();

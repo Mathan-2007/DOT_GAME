@@ -104,7 +104,8 @@ namespace DotBoard.Game.UI
             f.textSelection.selectAllOnFocus = false;
             f.textSelection.selectAllOnMouseUp = false;
             f.textSelection.doubleClickSelectsWord = true;
-            f.textEdition.hideMobileInput = false;
+            // Android: show its own input line; web: Unity's extra input bar would stay stuck on screen
+            f.textEdition.hideMobileInput = Net.WebPage.IsWeb;
             f.textEdition.autoCorrection = false;
         }
 
@@ -114,7 +115,14 @@ namespace DotBoard.Game.UI
         void FitKeyboard()
         {
             float px = 0;
-            if (TouchScreenKeyboard.isSupported && TouchScreenKeyboard.visible && panel != null)
+            if (Net.WebPage.IsWeb)
+            {
+                // web: the browser measures the keyboard exactly (a guess here would lift the form
+                // twice when the browser also shrinks the page, throwing it to the top)
+                float share = Net.WebPage.KeyboardShare;
+                if (share > 0 && panel != null) px = share * panel.visualTree.layout.height + 12;
+            }
+            else if (TouchScreenKeyboard.isSupported && TouchScreenKeyboard.visible && panel != null)
             {
                 float kb = TouchScreenKeyboard.area.height;
                 if (kb <= 1) kb = Screen.height * 0.42f;           // some phones don't report the size
@@ -136,6 +144,7 @@ namespace DotBoard.Game.UI
             string p = phone.value.Trim(), n = nameField.value.Trim();
             if (p.Length != 10 || p[0] < '6') { SetError(Loc.T("login.badphone")); return; }
             if (n.Length == 0) { SetError(Loc.T("login.badname")); return; }
+            phone.Blur(); nameField.Blur();               // close the keyboard
             Submit?.Invoke(p, n);
         }
 

@@ -15,6 +15,9 @@ namespace DotBoard.Game.Net
         [DllImport("__Internal")] static extern void DotWeb_Go(string url);
         [DllImport("__Internal")] static extern int DotWeb_IsIOS();
         [DllImport("__Internal")] static extern void DotWeb_Ready();
+        [DllImport("__Internal")] static extern float DotWeb_KeyboardShare();
+        /// <summary>Share of the screen (0..1) the phone keyboard covers right now.</summary>
+        public static float KeyboardShare => DotWeb_KeyboardShare();
         public static string Href => DotWeb_Href();
         public static bool IsIOS => DotWeb_IsIOS() == 1;
         public static void Go(string url) => DotWeb_Go(url);
@@ -26,6 +29,7 @@ namespace DotBoard.Game.Net
         public static bool IsIOS => false;
         public static void Go(string url) => Application.OpenURL(url);
         public static void Ready() { }
+        public static float KeyboardShare => 0f;
         static void ClearHash() { }
 #endif
 

@@ -6,7 +6,8 @@ play. Rare golden shawarmas = score. Coins = weekly ranking.
 
 ## Product rules (do not change without the owner)
 - No OTP. Sign-in = Indian mobile (10 digits) + name + device id. One phone number per
-  device and one device per number; an admin can reset a device. Never log out
+  device and one device per number; an admin can reset a device. Typing another number on a phone
+  that already has an account signs in to that account (never a staff account: refused). Never log out
   (365-day rotating refresh token).
 - Roles: `customer` (default) and `admin` (set in DB, or phone listed in `ADMIN_PHONES`).
 - Counter (no QR scanning): staff type the customer's phone number in the admin panel,

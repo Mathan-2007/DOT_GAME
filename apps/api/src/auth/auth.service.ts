@@ -19,8 +19,9 @@ export class AuthService {
    * - New phone, new device  -> account created
    * - Same phone, same device -> signed in again (reinstall keeps Android ID)
    * - Same phone, other device -> refused until an admin resets the device
-   * - New phone on a device that already has an account -> refused
-   *   (stops one phone farming many numbers for the weekly coin prize)
+   * - New phone on a device that already has an account -> signed in to THAT account (its own
+   *   number and name), not a new one: still one account per phone, so no farming numbers for the
+   *   weekly coin prize. A staff account on the device is never opened this way (refused).
    */
   async register(phone: string, name: string, deviceId: string, staffToken?: string) {
     const [existing] = await this.db.select().from(users).where(eq(users.phone, phone));
@@ -33,8 +34,12 @@ export class AuthService {
       throw new ConflictException({ code: 'PHONE_SIGNED_IN', message: 'This number is already signed in. Ask the shop admin to reset it.' });
     }
     if (!user) {
-      const [other] = await this.db.select({ id: users.id }).from(users).where(eq(users.deviceId, deviceId));
-      if (other) throw new ConflictException({ code: 'DEVICE_HAS_ACCOUNT', message: 'This phone already has a Dot Board account.' });
+      const [other] = await this.db.select().from(users).where(eq(users.deviceId, deviceId));
+      if (other) {
+        if (other.role === 'admin') throw new ConflictException({ code: 'DEVICE_HAS_ACCOUNT', message: 'This phone already has a Dot Board account.' });
+        await this.audit.log(other.id, 'auth.device_account_signin', phone.slice(-4));
+        return this.issue(other.id, other.role, deviceId, other.name, other.phone);
+      }
       [user] = await this.db
         .insert(users)
         .values({ phone, name, deviceId, role: staff ? 'admin' : 'customer' })
@@ -52,7 +57,7 @@ export class AuthService {
       [user] = await this.db.update(users).set({ role: 'admin' }).where(eq(users.id, user.id)).returning();
       await this.audit.log(user.id, 'user.staff_promoted', user.id);
     }
-    return this.issue(user.id, user.role, deviceId, user.name);
+    return this.issue(user.id, user.role, deviceId, user.name, user.phone);
   }
 
   /** Phones listed as staff in .env (ADMIN_LOGINS or ADMIN_PHONES). */
@@ -131,7 +136,7 @@ export class AuthService {
     return this.issue(user.id, user.role, row.deviceId, user.name);
   }
 
-  private async issue(userId: string, role: 'customer' | 'admin', deviceId: string, name: string) {
+  private async issue(userId: string, role: 'customer' | 'admin', deviceId: string, name: string, phone?: string) {
     const refreshToken = randomBytes(48).toString('base64url');
     await this.db.insert(refreshTokens).values({
       userId,
@@ -140,6 +145,6 @@ export class AuthService {
       expiresAt: new Date(this.clock.now().getTime() + REFRESH_DAYS * 864e5),
     });
     const accessToken = await this.jwt.signAsync({ sub: userId, role });
-    return { accessToken, refreshToken, user: { id: userId, name, role } };
+    return { accessToken, refreshToken, user: { id: userId, name, role, ...(phone ? { phone } : {}) } };
   }
 }

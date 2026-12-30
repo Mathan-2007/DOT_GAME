@@ -57,9 +57,10 @@ namespace DotBoard.Game.Feel
 
             if (!Application.isEditor && GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
             {
-                // the web page already caps the pixel ratio (WebGLTemplates/DotBoard)
+                // same on the web: the page draws at the phone's full sharpness (text stays crisp),
+                // only the 3D street is drawn smaller and stretched
                 int h = Mathf.Max(Screen.height, 1);
-                urp.renderScale = Net.WebPage.IsWeb ? 1f : Mathf.Clamp(RenderHeight(t) / (float)h, 0.5f, 1f);
+                urp.renderScale = Mathf.Clamp(RenderHeight(t) / (float)h, 0.5f, 1f);
             }
 
             if (cam != null)

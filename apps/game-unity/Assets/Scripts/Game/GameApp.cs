@@ -171,7 +171,7 @@ namespace DotBoard.Game
             try
             {
                 await api.Register(phone, name);
-                Me.Phone = phone;
+                Me.Phone = TokenStore.Phone ?? phone;            // the account this phone already had, if any
                 await GoHomeAsync();
             }
             catch (ApiException e) { ui.Login.SetError(Loc.Error(e.Code)); }

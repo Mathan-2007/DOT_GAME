@@ -95,9 +95,18 @@ describe('Dot Board API', () => {
     expect((await register('9000000001', 'Thief', 'device-thief-0001')).body.code).toBe('PHONE_SIGNED_IN');
   });
 
-  it('blocks the same number on another phone, and a 2nd number on the same phone', async () => {
+  it('blocks the same number on another phone; a 2nd number on the same phone opens its own account', async () => {
     expect((await register('9876543210', 'Arun', 'device-other-0001')).body.code).toBe('DEVICE_MISMATCH');
-    expect((await register('9123456789', 'Fake', 'device-arun-0001')).body.code).toBe('DEVICE_HAS_ACCOUNT');
+    const again = await register('9123456789', 'Fake', 'device-arun-0001');
+    expect(again.status).toBe(201);
+    expect(again.body.user).toMatchObject({ name: 'Arun', phone: '9876543210' });
+    const c = new Client({ connectionString: URL });
+    await c.connect();
+    const { rows } = await c.query("select count(*)::int as n from users where phone = '9123456789'");
+    await c.end();
+    expect(rows[0].n).toBe(0); // no second account was made
+    // a staff account is never opened by typing another number on the staff member's phone
+    expect((await register('9123400000', 'Sneaky', 'device-owner-001')).body.code).toBe('DEVICE_HAS_ACCOUNT');
   });
 
   it('refresh rotates tokens and detects reuse', async () => {

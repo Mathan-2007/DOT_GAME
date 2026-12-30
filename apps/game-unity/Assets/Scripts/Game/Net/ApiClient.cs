@@ -51,8 +51,9 @@ namespace DotBoard.Game.Net
         {
             object body = staffToken == null ? new { phone, name, deviceId = DeviceId } : (object)new { phone, name, deviceId = DeviceId, staffToken };
             var auth = await Send<AuthDto>("POST", "/v1/auth/register", body, authorise: false);
-            TokenStore.Phone = phone;
-            TokenStore.Name = name;
+            // this phone may already have an account: the server signs in to that one (its own number + name)
+            TokenStore.Phone = string.IsNullOrEmpty(auth?.user?.phone) ? phone : auth.user.phone;
+            TokenStore.Name = string.IsNullOrEmpty(auth?.user?.name) ? name : auth.user.name;
             Accept(auth);
             return auth;
         }
