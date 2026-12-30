@@ -31,6 +31,11 @@ mergeInto(LibraryManager.library, {
     else if (window.visualViewport) hidden = r.bottom - (visualViewport.offsetTop + visualViewport.height);
     return hidden > 40 ? Math.min(0.7, hidden / r.height) : 0;
   },
+  // let go of Unity's hidden typing box so the phone keyboard closes and stays closed
+  DotWeb_BlurInput: function () {
+    var a = document.activeElement;
+    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) a.blur();
+  },
   // the loading screen stays up until the game draws its first screen
   DotWeb_Ready: function () {
     if (typeof window.dotboardReady === 'function') window.dotboardReady();

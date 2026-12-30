@@ -82,6 +82,10 @@ namespace DotBoard.Game.UI
                 history.Remove(s);                      // no loops: Rank -> Wallet -> Rank keeps one Rank
                 history.Add(Current);
             }
+            // leaving the sign-in page: drop the text box focus, and on the web switch the phone keyboard
+            // off (else every touch in the game asks for it again)
+            if (s != Login && Current == Login) Login.focusController?.focusedElement?.Blur();
+            Net.WebPage.Keyboard(s == Login);
             Current = s;
             foreach (var x in screens) x.SetShown(x == s);
         }

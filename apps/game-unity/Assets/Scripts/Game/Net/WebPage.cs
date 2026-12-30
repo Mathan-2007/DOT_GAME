@@ -16,6 +16,14 @@ namespace DotBoard.Game.Net
         [DllImport("__Internal")] static extern int DotWeb_IsIOS();
         [DllImport("__Internal")] static extern void DotWeb_Ready();
         [DllImport("__Internal")] static extern float DotWeb_KeyboardShare();
+        [DllImport("__Internal")] static extern void DotWeb_BlurInput();
+        /// <summary>Web: the phone keyboard only on screens with text boxes (the sign-in page). Off = Unity stops
+        /// asking for the keyboard on every touch, and the hidden typing box is let go.</summary>
+        public static void Keyboard(bool on)
+        {
+            WebGLInput.mobileKeyboardSupport = on;
+            if (!on) DotWeb_BlurInput();
+        }
         /// <summary>Share of the screen (0..1) the phone keyboard covers right now.</summary>
         public static float KeyboardShare => DotWeb_KeyboardShare();
         public static string Href => DotWeb_Href();
@@ -30,6 +38,7 @@ namespace DotBoard.Game.Net
         public static void Go(string url) => Application.OpenURL(url);
         public static void Ready() { }
         public static float KeyboardShare => 0f;
+        public static void Keyboard(bool on) { }
         static void ClearHash() { }
 #endif
 
