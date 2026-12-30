@@ -16,13 +16,17 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'settings', label: 'Settings', icon: '⚙️' },
 ];
 
-/** Opened from the Dot Board app (?inapp=1): show "Play game", which the app catches (dotboard://play). */
-const IN_APP = (() => {
+/** Opened from the Dot Board app (?inapp=1): show "Play game", which the app catches (dotboard://play).
+ *  From the web game (?inapp=web, iPhone): "Play game" goes back to /play/ in the same tab. */
+const IN_APP: '' | 'app' | 'web' = (() => {
+  const q = new URLSearchParams(location.search).get('inapp');
+  const v = q === null ? null : q === 'web' ? 'web' : 'app';
   try {
-    if (new URLSearchParams(location.search).has('inapp')) sessionStorage.setItem('dotboard_inapp', '1');
-    return sessionStorage.getItem('dotboard_inapp') === '1';
+    if (v) sessionStorage.setItem('dotboard_inapp', v);
+    const s = sessionStorage.getItem('dotboard_inapp');
+    return s === 'web' ? 'web' : s ? 'app' : '';
   } catch {
-    return new URLSearchParams(location.search).has('inapp');
+    return v ?? '';
   }
 })();
 
@@ -82,7 +86,10 @@ export function App() {
             </nav>
             {IN_APP && (
               // the panel sign-in goes with it, so the game opens as this staff member (Counter button, practice runs)
-              <a className="btn small-btn play-game" href={`dotboard://play?t=${encodeURIComponent(session.accessToken)}`}>
+              <a
+                className="btn small-btn play-game"
+                href={IN_APP === 'web' ? `/play/#t=${encodeURIComponent(session.accessToken)}` : `dotboard://play?t=${encodeURIComponent(session.accessToken)}`}
+              >
                 ▶ Play game
               </a>
             )}

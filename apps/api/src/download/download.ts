@@ -1,6 +1,7 @@
 // GET /poster          -> printable A4 shop poster with a QR code to this server's /download
 // GET /download/qr.svg  -> just the QR code
-// GET /download        -> install page (logo, button, steps in English + Tamil)
+// GET /download        -> install page (logo, button, steps). iPhone / iPad -> /play/ (the web game), when it is built
+// GET /play/            -> the web version of the game (web.ts)
 // GET /download/latest.json -> {version, url}: the app compares version with its own and offers
 //   an in-app update (APP_VERSION env, else the tag of the latest GitHub release of APP_REPO)
 // GET /download/DotBoard.apk -> the signed APK (APK_PATH, default apps/game-unity/Builds/DotBoard.apk)
@@ -9,6 +10,7 @@ import type { Express, Request, Response } from 'express';
 import { existsSync, statSync } from 'fs';
 import { join } from 'path';
 import QRCode from 'qrcode';
+import { mountWeb, webDir } from './web';
 
 export function mountDownload(app: Express, root: string) {
   const apk = process.env.APK_PATH ?? join(root, '..', '..', 'game-unity', 'Builds', 'DotBoard.apk');
@@ -36,13 +38,20 @@ export function mountDownload(app: Express, root: string) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(poster(url, await qr(url)));
   });
-  app.get(['/download', '/download/'], (_req: Request, res: Response) => {
+  app.get(['/download', '/download/'], (req: Request, res: Response) => {
+    const web = !!webDir(root);
+    res.setHeader('Cache-Control', 'no-cache');
+    // the same QR for everyone: iPhones cannot install the APK, so they play in Safari
+    if (web && isApple(req.get('user-agent') ?? '')) return res.redirect(302, '/play/');
     const st = existsSync(apk) ? statSync(apk) : null;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.send(page(st ? { mb: st.size / 1048576, at: st.mtime } : null, !!apkUrl));
+    res.send(page(st ? { mb: st.size / 1048576, at: st.mtime } : null, !!apkUrl, web));
   });
+  mountWeb(app, root);
 }
+
+/** iPhone / iPad / iPod (iPadOS Safari says "Macintosh": the page checks that one itself). */
+export const isApple = (ua: string) => /iPhone|iPad|iPod/i.test(ua);
 
 // Latest app version, cached 5 min so GitHub's API limit (60/h per IP) is never hit.
 let cached: { at: number; version: string | null } | null = null;
@@ -73,7 +82,7 @@ export async function latestVersion(): Promise<string | null> {
   return version;
 }
 
-function page(apk: { mb: number; at: Date } | null, remote = false) {
+function page(apk: { mb: number; at: Date } | null, remote = false, web = false) {
   const ist = (o: Intl.DateTimeFormatOptions) => apk!.at.toLocaleString('en-IN', { ...o, timeZone: 'Asia/Kolkata' });
   // e.g. "Sun 27 Dec 2026, 10:44 PM"
   const when = apk
@@ -95,11 +104,16 @@ h1{margin:0 0 4px;font-size:26px}.muted{color:#5d6672;margin:0}
 ol{padding-left:20px;margin:8px 0 0;line-height:1.55}li{margin-bottom:6px}.ta{color:#5d6672;font-size:14px;display:block}
 .logo{display:flex;align-items:center;gap:12px}.logo img{width:56px;height:56px}
 footer{text-align:center;font-size:13px;opacity:.7;margin:18px 0}
-</style></head><body><main>
+.web{display:block;text-align:center;color:#171E27;font-weight:700;margin-top:12px}
+</style>${web ? `<script>
+// iPad (says "Macintosh") and any iPhone the server missed: straight to the web game
+if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) location.replace('/play/');
+</script>` : ''}</head><body><main>
 <img class="banner" src="/admin/banner.jpg" alt="Dot Board: Shawarma, BBQ, Loaded fries, Juice, Ice cream">
 <div class="card">
   <div class="logo"><img src="/admin/logo-wrap.png" alt=""><div><h1>Dot Board</h1><p class="muted">Run, collect golden shawarmas, save up to ₹99.</p></div></div>
   ${!apk && remote ? `<a class="btn" href="/download/DotBoard.apk">Download the app</a><p class="muted">Android</p>` : apk ? `<a class="btn" href="/download/DotBoard.apk" download>Download the app</a><p class="muted">Android · ${apk.mb.toFixed(0)} MB · updated ${when}</p>` : `<span class="btn off">Coming soon</span><p class="muted">Ask at the counter.</p>`}
+  ${web ? `<a class="web" href="/play/">iPhone or no space? Play in the browser →</a>` : ''}
 </div>
 <div class="card">
   <h2 style="margin:0 0 4px;font-size:20px">How to install</h2>
@@ -145,7 +159,7 @@ h1 .o{color:#F26A21}
   <h1>D<span class="o">o</span>t Board Runner</h1>
   <p class="tag">Play the game · win shawarma</p>
   <div class="qr">${svg}</div>
-  <p class="scan">Scan to install the app</p>
+  <p class="scan">Scan to play · Android &amp; iPhone</p>
   <p class="url">${esc(url)}</p>
   <div class="rules">
     <div><b>3 runs</b>every day, free</div>

@@ -10,6 +10,7 @@ services:
     runtime: node
     plan: free            # free sleeps after 15 min idle (first open then waits ~50 s); starter never sleeps
     region: singapore
+    # npm run build ends with scripts/fetch-web.mjs: the web game (iPhone, /play/) from the latest release
     buildCommand: npm ci --include=dev && npm run build
     startCommand: node apps/api/dist/main.js
     healthCheckPath: /health
@@ -37,6 +38,9 @@ services:
       # in-app updates: the app offers the newest release (tag vX.Y.Z) of this repo
       - key: APP_REPO
         value: Mathan-2007/DOT_GAME
+      # web game for iPhones: DotBoardWeb.tar of the latest release, unpacked at build time
+      - key: FETCH_WEB
+        value: "1"
       - key: ADMIN_PHONES
         sync: false
       - key: ADMIN_LOGINS

@@ -32,6 +32,7 @@ namespace DotBoard.Game
         {
             get
             {
+                if (Net.WebPage.Origin is string web) return web;   // web build: the API serves the game
                 var o = PlayerPrefs.GetString(OverrideKey, "");
                 if (AllowOverride && o.StartsWith("http")) return o;
                 if (Application.isEditor) return editorApiUrl;
@@ -45,6 +46,7 @@ namespace DotBoard.Game
         public List<string> Candidates()
         {
             var list = new List<string>();
+            if (Net.WebPage.Origin is string web) { list.Add(web); return list; }
             void Add(string u) { if (!string.IsNullOrWhiteSpace(u) && u.StartsWith("http") && !list.Contains(u.TrimEnd('/'))) list.Add(u.TrimEnd('/')); }
             if (AllowOverride) Add(PlayerPrefs.GetString(OverrideKey, ""));
             if (Application.isEditor) Add(editorApiUrl);

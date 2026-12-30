@@ -176,12 +176,13 @@ namespace DotBoard.Game.UI
 
     /// <summary>
     /// What the customer shows at the counter (no QR: staff search the phone number in the
-    /// admin panel). Big code to match, the phone number, and a ticking clock so a
-    /// screenshot of someone else's pass is easy to spot.
+    /// admin panel). Big code to match and a ticking clock so a screenshot of someone else's pass
+    /// is easy to spot. The phone number is NOT shown: the customer has to say the number they
+    /// signed in with (a made-up number is no use to someone who cannot remember it).
     /// </summary>
     public sealed class CounterPass : VisualElement
     {
-        readonly Label reward, pay, code, phone, clock, hint;
+        readonly Label reward, pay, code, clock, hint;
         readonly VisualElement dot;
         bool blink;
 
@@ -195,7 +196,6 @@ namespace DotBoard.Game.UI
             c.Add(code = Ui.Text("", "pass-code"));
             Add(c);
             Add(hint = Ui.Text("", "pass-hint", "center-text", "wrap"));
-            Add(phone = Ui.Text("", "pass-phone", "center-text"));
             var live = Ui.Box("row", "pass-live");
             live.Add(dot = Ui.Box("pass-dot"));
             live.Add(clock = Ui.Text("", "pass-clock"));
@@ -210,7 +210,6 @@ namespace DotBoard.Game.UI
             pay.Show(v?.pay != null && v.pay.Value > 0);
             code.text = "#" + (v?.code ?? "----");
             hint.text = Loc.T("pass.hint");
-            phone.text = "+91 " + Me.PrettyPhone;
             Tick();
         }
 
@@ -387,7 +386,9 @@ namespace DotBoard.Game.UI
         }
     }
 
-    /// <summary>"D●t Board" lockup: white bold type, the o drawn as an orange ring (like the shop sign).</summary>
+    /// <summary>"Dot Board" lockup: white bold type with the o in orange (like the shop sign).
+    /// The o is the font's own letter, so it always sits on the line with the D and t
+    /// (a separate drawn ring needed hand-tuned offsets and hung below the line on phones).</summary>
     public sealed class BrandLogo : VisualElement
     {
         public BrandLogo(bool big = false)
@@ -395,9 +396,9 @@ namespace DotBoard.Game.UI
             AddToClassList("brand-logo");
             if (big) AddToClassList("big-logo");
             pickingMode = PickingMode.Ignore;
-            Add(Ui.Text("D", "brand-word"));
-            Add(Ui.Box("brand-ring"));
-            Add(Ui.Text("t Board", "brand-word"));
+            var word = Ui.Text("D<color=#F26A21>o</color>t Board", "brand-word");
+            word.enableRichText = true;
+            Add(word);
         }
     }
 }

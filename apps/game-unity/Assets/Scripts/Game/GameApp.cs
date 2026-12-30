@@ -56,7 +56,7 @@ namespace DotBoard.Game
 
         void Start()
         {
-            ui.Build(settings.ApiUrl, settings.AllowOverride);
+            ui.Build(settings.ApiUrl, settings.AllowOverride && !WebPage.IsWeb);
             Wire();
             runner.RunEnded += OnRunEnded;
             // admins (practice runs) can revive at the crash spot: 5 s to choose
@@ -102,10 +102,13 @@ namespace DotBoard.Game
         {
             ui.Show(null);
             ui.Overlay.Loading();
+            WebPage.Ready();                                    // web: hide the page's loading screen
             try
             {
                 await settings.Resolve();
                 api.BaseUrl = settings.ApiUrl;
+                // web: the staff panel's "Play game" opened /play/#t=<panel token>
+                if (WebPage.TakeStaffToken() is string staff) { OnPanelPlay("dotboard://play?t=" + Uri.EscapeDataString(staff)); return; }
                 if (await OfferUpdate()) return;
                 await FlushPending();
                 if (!api.HasSession) { ui.Overlay.Hide(); ShowLogin(); return; }
@@ -378,11 +381,15 @@ namespace DotBoard.Game
             }
         }
 
+        RunSession watched;
+
         void Update()
         {
             var s = runner.Session;
             if (runner.Mode == RunMode.Player && s != null && !s.Ended)
             {
+                if (s != watched) { watched = s; QualityTier.ResetWatch(); }
+                if (!runner.Paused) QualityTier.Watch(Time.unscaledDeltaTime);   // slow phone: step quality down
                 ui.Hud.Bind(s.Shawarmas, s.Coins, s.Motor.Z);
                 if (Time.unscaledTime >= nextSave && !runner.Paused) { SavePending(s.BuildReport(), final: false); nextSave = Time.unscaledTime + SaveEvery; }
             }
@@ -404,7 +411,7 @@ namespace DotBoard.Game
                 return;
             }
             if (ui.Current == ui.RunOver) { GoHome(); return; }
-            if (ui.Current == ui.Home || ui.Current == ui.Login)
+            if ((ui.Current == ui.Home || ui.Current == ui.Login) && !WebPage.IsWeb)   // a web page cannot close itself
                 ui.Overlay.Ask(Loc.T("app.leave"), Loc.T("app.leave.yes"), Loc.T("app.leave.no"), LeaveApp, null);
         }
 

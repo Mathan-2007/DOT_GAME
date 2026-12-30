@@ -16,6 +16,7 @@ namespace DotBoard.Game.Net
         /// <summary>The newer release, or null (none, up to date, or no answer within a few seconds).</summary>
         public static async Awaitable<Latest> Check(string apiUrl)
         {
+            if (WebPage.IsWeb) return null;      // the web page is always the newest build
             try
             {
                 using var req = UnityWebRequest.Get(apiUrl.TrimEnd('/') + "/download/latest.json");

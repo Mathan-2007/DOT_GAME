@@ -213,6 +213,8 @@ namespace DotBoard.EditorTools
             bloom.intensity.Override(0.9f);
             bloom.scatter.Override(0.55f);
             bloom.highQualityFiltering.Override(false);
+            bloom.downscale.Override(BloomDownscaleMode.Quarter);   // cheap on budget phones
+            bloom.maxIterations.Override(4);
             var vignette = Get<Vignette>(profile);
             vignette.intensity.Override(0.3f);
             vignette.smoothness.Override(0.5f);

@@ -1,5 +1,5 @@
 // Staff counter panel inside the app. Android: full-screen WebView (Plugins/Android/DotWebView.java)
-// with a "Back to game" bar. Editor / other platforms: the system browser.
+// with a "Back to game" bar. Web build: the same browser tab. Editor / other platforms: the system browser.
 using UnityEngine;
 
 namespace DotBoard.Game.Net
@@ -10,7 +10,9 @@ namespace DotBoard.Game.Net
         /// <param name="unityObject">GameObject that receives <paramref name="unityMethod"/>("play") when the panel's "Play game" is tapped.</param>
         public static void Open(string apiUrl, string panelToken, string backLabel, string unityObject = null, string unityMethod = null)
         {
-            string url = apiUrl.TrimEnd('/') + "/admin/?inapp=1" + (string.IsNullOrEmpty(panelToken) ? "" : "#/auth/" + panelToken);
+            string url = apiUrl.TrimEnd('/') + "/admin/?inapp=" + (WebPage.IsWeb ? "web" : "1") + (string.IsNullOrEmpty(panelToken) ? "" : "#/auth/" + panelToken);
+            // web build: the panel opens in this tab; its "Play game" comes back to /play/#t=<token>
+            if (WebPage.IsWeb) { WebPage.Go(url); return; }
 #if UNITY_ANDROID && !UNITY_EDITOR
             try
             {

@@ -11,6 +11,8 @@ play. Rare golden shawarmas = score. Coins = weekly ranking.
 - Roles: `customer` (default) and `admin` (set in DB, or phone listed in `ADMIN_PHONES`).
 - Counter (no QR scanning): staff type the customer's phone number in the admin panel,
   check the 4-character voucher code matches the customer's app, and press Give.
+  The app's voucher pass never shows the phone number: the customer must say the number they
+  signed in with (a made-up number is useless to someone who cannot remember it).
   Staff sign in with their phone + their own Staff ID (`ADMIN_LOGINS=phone:StaffId,...` in
   apps/api/.env, never in code) - in the panel, or in the app by typing the Staff ID as
   the name (names with `@` are reserved for this). 12 h session; the app shows the panel in
@@ -45,9 +47,16 @@ play. Rare golden shawarmas = score. Coins = weekly ranking.
 - In-app update: the app reads GET /download/latest.json (APP_VERSION, else latest GitHub release
   tag of APP_REPO) and offers Update -> downloads the APK -> Android installer (one tap, data kept).
   Release tags must be vX.Y.Z matching the APK's version.
+- iPhone = web version (Unity WebGL, Dot Board > Build Web) at /play/ on the API. /download sends
+  iPhones/iPads there; same sign-in and rules (browser device id = random, kept in site storage).
+  Not in git: DotBoardWeb.tar on the GitHub release, unpacked by scripts/fetch-web.mjs at the end of
+  `npm run build` on Render. Release order: upload the release (APK + tar) first, then push.
+- Quality: the 3D street draws at a fixed pixel height (URP render scale, UI stays sharp); a phone
+  under ~44 fps for 3 s in a run steps down a tier and remembers it (Feel/QualityTier.cs).
 - Two leaderboards: Shawarma (today) and Coins (this week). Names show as
   "First ··47" (last two phone digits).
 - Expired vouchers show greyed with an EXPIRED stamp, like GPay.
+- Logo "Dot Board": the o is the font's own letter in orange (never a drawn ring: it misaligns).
 - English only in the app and panel (Tamil strings kept unused in Loc.cs).
 - Never trust the phone: lives, scores, vouchers and expiry are all decided server-side.
 

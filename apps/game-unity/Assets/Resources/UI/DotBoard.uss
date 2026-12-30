@@ -43,7 +43,7 @@
 
 /* type ----------------------------------------------------------------- */
 .bold, .title, .huge, .stat-value, .hud-count, .hud-count-small, .brand-word, .board-rank, .board-score,
-.voucher-reward, .voucher-code, .pass-reward, .pass-code, .pass-phone, .stamp, .countdown, .toast, .pop, .prefix, .banner-title, .topbar-title {
+.voucher-reward, .voucher-code, .pass-reward, .pass-code, .stamp, .countdown, .toast, .pop, .prefix, .banner-title, .topbar-title {
     -unity-font-definition: resource("UI/Fonts/Outfit-Bold");
     -unity-font-style: normal;
 }
@@ -64,12 +64,7 @@
 /* brand lockup: "D●t Board" ---------------------------------------------- */
 .brand-logo { flex-direction: row; align-items: flex-end; }
 .brand-word { font-size: 118px; color: var(--white); letter-spacing: -2px; }
-.brand-ring {
-    width: 70px; height: 70px; border-radius: 35px; border-width: 19px; border-color: var(--orange);
-    margin: 0 2px 22px 6px;
-}
 .big-logo .brand-word { font-size: 170px; letter-spacing: -3px; }
-.big-logo .brand-ring { width: 100px; height: 100px; border-radius: 50px; border-width: 27px; margin: 0 3px 32px 8px; }
 .tagline { font-size: 32px; letter-spacing: 2px; -unity-font-definition: resource("UI/Fonts/Outfit-Bold"); -unity-text-align: middle-center; }
 .tagline-small { font-size: 27px; letter-spacing: 1px; -unity-font-definition: resource("UI/Fonts/Outfit-Bold"); }
 .kicker { font-size: 34px; color: var(--gold); letter-spacing: 8px; margin-top: 18px; -unity-text-align: middle-center; }
@@ -237,7 +232,6 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--gold); }
 .pass-code-label { font-size: 26px; color: var(--gold); letter-spacing: 8px; }
 .pass-code { font-size: 128px; color: var(--gold); letter-spacing: 14px; margin-top: -8px; }
 .pass-hint { font-size: 32px; color: var(--muted); margin: 4px 30px 10px 30px; }
-.pass-phone { font-size: 58px; color: var(--white); letter-spacing: 3px; }
 .pass-live { align-items: center; margin-top: 16px; }
 .pass-dot { width: 22px; height: 22px; border-radius: 11px; background-color: #4CC38A; margin-right: 14px; transition-property: opacity; transition-duration: 0.4s; }
 .pass-dot.off { opacity: 0.25; }

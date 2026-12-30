@@ -25,8 +25,8 @@ async function bootstrap() {
   // the admin panel (apps/admin, after `npm run build -w @dotboard/admin`) is served at /admin
   const adminDist = process.env.ADMIN_DIST ?? join(__dirname, '..', '..', 'admin', 'dist');
   if (existsSync(join(adminDist, 'index.html'))) app.useStaticAssets(adminDist, { prefix: '/admin/', index: 'index.html' });
-  // install page for the Android app: /download
-  mountDownload(app.getHttpAdapter().getInstance(), __dirname);
+  // install page for the Android app: /download, and the web game for iPhones: /play/
+  mountDownload(app.getHttpAdapter().getInstance(), __dirname);   // also /play/ (web game, iPhone)
   app.enableShutdownHooks();
   const port = Number(process.env.PORT ?? 3000);
   await app.listen(port);

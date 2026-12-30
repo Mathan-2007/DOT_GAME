@@ -10,7 +10,7 @@ export function Logo({ size = 'small' }: { size?: 'small' | 'big' }) {
       <img className="logo-wrap" src={asset('logo-wrap.png')} alt="" />
       <div>
         <div className="logo-word">
-          D<span className="logo-ring" aria-hidden />t Board
+          D<span className="logo-o">o</span>t Board
         </div>
         <div className="logo-rule" />
         <div className="logo-tag">

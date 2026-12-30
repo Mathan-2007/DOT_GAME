@@ -9,7 +9,7 @@
     "apps/admin"
   ],
   "scripts": {
-    "build": "npm run build -w @dotboard/sim && npm run build -w @dotboard/api && npm run build -w @dotboard/admin",
+    "build": "npm run build -w @dotboard/sim && npm run build -w @dotboard/api && npm run build -w @dotboard/admin && node scripts/fetch-web.mjs",
     "test": "npm run build -w @dotboard/sim && npm test -w @dotboard/sim && npm test -w @dotboard/api",
     "dev": "npm run build -w @dotboard/sim && npm run dev -w @dotboard/api",
     "db:up": "docker compose up -d db",

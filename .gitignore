@@ -21,3 +21,7 @@ apps/game-unity/Assets/_Recovery/
 apps/game-unity/Assets/_Recovery.meta
 # Android signing key (never commit; back it up)
 apps/game-unity/Signing/
+# web game (from the GitHub release, see scripts/fetch-web.mjs)
+apps/api/web/
+apps/api/web.new/
+apps/api/web.tar

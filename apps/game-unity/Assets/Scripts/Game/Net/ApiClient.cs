@@ -27,7 +27,7 @@ namespace DotBoard.Game.Net
         public string BaseUrl { get; set; }
         public UserDto User { get; private set; }
         public bool HasSession => !string.IsNullOrEmpty(TokenStore.Refresh) || !string.IsNullOrEmpty(TokenStore.Phone);
-        public static string DeviceId => SystemInfo.deviceUniqueIdentifier;
+        public static string DeviceId => WebPage.IsWeb ? WebPage.DeviceId : SystemInfo.deviceUniqueIdentifier;
 
         /// <summary>Raised when the account can no longer sign in silently (e.g. DEVICE_MISMATCH).</summary>
         public event Action<ApiException> SignedOut;

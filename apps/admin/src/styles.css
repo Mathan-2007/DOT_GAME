@@ -52,8 +52,8 @@ button { font: inherit; color: inherit; }
 /* ------------------------------------------------------------ logo */
 .logo { display: flex; align-items: center; gap: 12px; }
 .logo-wrap { height: 54px; width: auto; display: block; }
-.logo-word { font-weight: 700; font-size: 28px; line-height: 1; display: flex; align-items: flex-end; white-space: nowrap; }
-.logo-ring { display: inline-block; width: 17px; height: 17px; border: 5px solid var(--orange); border-radius: 50%; margin: 0 1px 2px 2px; }
+.logo-word { font-weight: 700; font-size: 28px; line-height: 1; white-space: nowrap; }
+.logo-o { color: var(--orange); } /* the font's own o: always on the line */
 .logo-rule { height: 1px; background: var(--gold); margin: 5px 0 4px; }
 .logo-tag { font-size: 8.5px; font-weight: 700; letter-spacing: 0.6px; white-space: nowrap; }
 .logo-tag i { color: var(--orange); font-style: normal; }
