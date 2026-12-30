@@ -45,6 +45,11 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
 </div>
 <div id="tip"><span>Keep Dot Board on your phone: tap <b>Share</b> <span aria-hidden="true">⬆︎</span> then <b>Add to Home Screen</b>.</span><button aria-label="Close">✕</button></div>
 <script>
+// Unity 6.7 builds use JSPI (WebAssembly.promising) where the browser has it (Chrome 137+), but its
+// touch handlers run outside a promising boundary and crash ("trying to suspend without
+// WebAssembly.promising"). Hide JSPI: Unity then uses its built-in fallback, the same path as Safari.
+try { delete WebAssembly.promising; delete WebAssembly.Suspending; } catch (e) {}
+try { if (WebAssembly.promising) { WebAssembly.promising = undefined; WebAssembly.Suspending = undefined; } } catch (e) {}
 (function () {
   var canvas = document.getElementById('game'), load = document.getElementById('load'),
       fill = document.getElementById('fill'), msg = document.getElementById('msg'), tip = document.getElementById('tip');
