@@ -136,7 +136,20 @@ namespace DotBoard.Game.UI
 
         public void Prefill(string p, string n) { phone.value = p ?? ""; nameField.value = n ?? ""; }
 
-        public void SetBusy(bool busy) { go.SetEnabled(!busy); if (busy) error.text = ""; }
+        /// <summary>While signing in: the keyboard goes down and the boxes are locked (no cursor), so the
+        /// number or name can't be changed halfway; unlocked again if sign-in fails.</summary>
+        public void SetBusy(bool busy)
+        {
+            go.SetEnabled(!busy);
+            if (busy)
+            {
+                error.text = "";
+                focusController?.focusedElement?.Blur();
+                Net.WebPage.Keyboard(false);
+            }
+            else Net.WebPage.Keyboard(Shown);    // after a good sign-in the game is already showing
+            foreach (var f in new[] { phone, nameField, server }) f.SetEnabled(!busy);
+        }
         public void SetError(string text) => error.text = text ?? "";
 
         void OnGo()
@@ -144,7 +157,7 @@ namespace DotBoard.Game.UI
             string p = phone.value.Trim(), n = nameField.value.Trim();
             if (p.Length != 10 || p[0] < '6') { SetError(Loc.T("login.badphone")); return; }
             if (n.Length == 0) { SetError(Loc.T("login.badname")); return; }
-            phone.Blur(); nameField.Blur();               // close the keyboard
+            SetBusy(true);                                // close the keyboard, lock the boxes
             Submit?.Invoke(p, n);
         }
 

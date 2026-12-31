@@ -107,6 +107,7 @@ Button, .btn {
 Button:hover { background-color: #F57B37; }
 Button:active { scale: 0.97 0.97; background-color: var(--orange-dark); }
 Button:disabled { background-color: var(--stone-3); color: var(--muted); }
+TextField:disabled { opacity: 0.85; }
 .btn-play { font-size: 84px; letter-spacing: 16px; padding: 38px 0 36px 0; margin: 22px 0 18px 0; border-radius: 88px; }
 .btn-play.long { font-size: 64px; letter-spacing: 2px; padding: 48px 0 46px 0; }
 .card .btn-play, .sheet .btn-play { font-size: 54px; letter-spacing: 3px; padding: 30px 0; border-radius: 58px; }
