@@ -1,7 +1,11 @@
 // The delivery boy (README step 5): orange cap and tee, gold delivery bag with an orange dot.
 // Built from primitives at startup and animated procedurally from the runner's state:
 // run cycle: a natural ~2 strides/s cadence that rises gently over the run (visual only).
+// Power-ups show on him: jetpack on the back (flames, superhero flying pose), glowing spring
+// shoes (a front flip on every high jump), a magnet held up high, a shield bubble around him.
+// Each one blinks during its last 2 seconds so the player knows it is about to run out.
 using DotBoard.Runner;
+using DotBoard.Sim;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -16,6 +20,12 @@ namespace DotBoard.Game.Art
         Transform body, pelvis, torso, head, legL, legR, armL, armR, kneeL, kneeR, elbowL, elbowR, shadow;
         float crashT = -1, leanVel, lean, rollSpin;
 
+        // power-up gear
+        GameObject jetpack, shoesL, shoesR, magnet, bubble;
+        ParticleSystem flameL, flameR;
+        Material bubbleMat;
+        float bubblePop = -1, pickupPunch = -1, flyBlend, flyVel;
+
         void Awake()
         {
             if (runner == null) runner = GetComponentInParent<RunnerController>();
@@ -24,7 +34,12 @@ namespace DotBoard.Game.Art
             {
                 runner.RunStarted += _ => { crashT = -1; rollSpin = 0; };
                 runner.Revived += _ => { crashT = -1; rollSpin = 0; };
-                runner.RunEvent += e => { if (e.Kind == RunEventKind.Crash && e.Crash != CrashKind.None && e.Crash != CrashKind.TimeUp) crashT = 0; };
+                runner.RunEvent += e =>
+                {
+                    if (e.Kind == RunEventKind.Crash && e.Crash != CrashKind.None && e.Crash != CrashKind.TimeUp) crashT = 0;
+                    else if (e.Kind == RunEventKind.ShieldSave) bubblePop = 0;   // the bubble bursts
+                    else if (e.Kind == RunEventKind.PowerUp) pickupPunch = 0;    // a quick "power up!" stretch
+                };
             }
         }
 
@@ -124,6 +139,8 @@ namespace DotBoard.Game.Art
             Part(head, Y, new Vector3(0, 0.3f, 0.17f), new Vector3(0.28f, 0.012f, 0.2f), p.capOrange, "Brim");
             Part(head, Y, new Vector3(0, 0.38f, 0.155f), new Vector3(0.09f, 0.004f, 0.09f), p.white, "CapDot").localEulerAngles = new Vector3(70, 0, 0);
 
+            BuildGear(p);
+
             // blob shadow (README: blob shadows, no real-time shadow cost)
             var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
             Destroy(q.GetComponent<Collider>());
@@ -136,6 +153,140 @@ namespace DotBoard.Game.Art
             sr.shadowCastingMode = ShadowCastingMode.Off;
         }
 
+        void BuildGear(ArtPalette p)
+        {
+            var Y = PrimitiveType.Cylinder; var S = PrimitiveType.Sphere; var B = PrimitiveType.Cube;
+            // jetpack: two tanks over the delivery bag, red caps, nozzles with flames
+            jetpack = Pivot(torso, "Jetpack", new Vector3(0, 0.4f, -0.56f)).gameObject;
+            foreach (float x in new[] { -0.16f, 0.16f })
+            {
+                Part(jetpack.transform, Y, new Vector3(x, 0, 0), new Vector3(0.2f, 0.26f, 0.2f), p.jetMetal, "Tank");
+                Part(jetpack.transform, S, new Vector3(x, 0.27f, 0), new Vector3(0.2f, 0.14f, 0.2f), p.magnetRed, "Cap");
+                Part(jetpack.transform, Y, new Vector3(x, -0.3f, 0), new Vector3(0.13f, 0.06f, 0.13f), p.slate, "Nozzle");
+                var fl = Flame(jetpack.transform, new Vector3(x, -0.36f, 0), p);
+                if (x < 0) flameL = fl; else flameR = fl;
+            }
+            Part(jetpack.transform, B, new Vector3(0, 0.05f, 0.08f), new Vector3(0.18f, 0.3f, 0.06f), p.slate, "Frame");
+            jetpack.SetActive(false);
+
+            // spring shoes: glowing green shoe covers with a chrome coil under each sole
+            shoesL = ShoeGear(kneeL, p); shoesR = ShoeGear(kneeR, p);
+
+            // magnet held in the right hand
+            magnet = Pivot(elbowR, "Magnet", new Vector3(0, -0.36f, 0.02f)).gameObject;
+            foreach (float x in new[] { -0.07f, 0.07f })
+            {
+                Part(magnet.transform, B, new Vector3(x, -0.08f, 0), new Vector3(0.06f, 0.16f, 0.07f), p.magnetRed, "Arm");
+                Part(magnet.transform, B, new Vector3(x, -0.18f, 0), new Vector3(0.065f, 0.05f, 0.075f), p.chrome, "Tip");
+            }
+            Part(magnet.transform, B, new Vector3(0, 0.0f, 0), new Vector3(0.2f, 0.06f, 0.07f), p.magnetRed, "Bridge");
+            magnet.SetActive(false);
+
+            // shield bubble: a soft glowing sphere around the whole body
+            bubbleMat = new Material(p.glowSoft) { color = new Color(0.45f, 0.78f, 1f, 0.35f) };
+            var bub = GameObject.CreatePrimitive(S);
+            Destroy(bub.GetComponent<Collider>());
+            bub.name = "ShieldBubble";
+            bub.transform.SetParent(transform, false);
+            bub.transform.localPosition = new Vector3(0, 1.0f, 0);
+            bub.transform.localScale = new Vector3(1.5f, 2.2f, 1.5f);
+            var br = bub.GetComponent<MeshRenderer>();
+            br.sharedMaterial = bubbleMat;
+            br.shadowCastingMode = ShadowCastingMode.Off;
+            br.receiveShadows = false;
+            bubble = bub;
+            bubble.SetActive(false);
+        }
+
+        GameObject ShoeGear(Transform knee, ArtPalette p)
+        {
+            var g = Pivot(knee, "SpringShoe", Vector3.zero);
+            Part(g, PrimitiveType.Capsule, new Vector3(0, -0.43f, 0.07f), new Vector3(0.19f, 0.135f, 0.19f), p.springGreen, "Cover").localEulerAngles = new Vector3(90, 0, 0);
+            for (int i = 0; i < 3; i++)
+                Part(g, PrimitiveType.Cylinder, new Vector3(0, -0.53f - i * 0.045f, 0.07f), new Vector3(0.13f - i * 0.01f, 0.012f, 0.13f - i * 0.01f), p.chrome, "Coil");
+            g.gameObject.SetActive(false);
+            return g.gameObject;
+        }
+
+        static ParticleSystem Flame(Transform parent, Vector3 at, ArtPalette p)
+        {
+            var go = new GameObject("Flame");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = at;
+            go.transform.localRotation = Quaternion.Euler(90, 0, 0); // emit downward
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true; main.playOnAwake = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.12f, 0.25f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 5f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.32f);
+            main.startColor = new Color(1f, 0.6f, 0.2f, 0.9f);
+            main.maxParticles = 40;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission; em.rateOverTime = 70f;
+            var shape = ps.shape; shape.shapeType = ParticleSystemShapeType.Cone; shape.angle = 8f; shape.radius = 0.03f;
+            var col = ps.colorOverLifetime; col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.95f, 0.6f), 0), new GradientColorKey(new Color(1f, 0.35f, 0.05f), 0.6f), new GradientColorKey(new Color(0.3f, 0.3f, 0.3f), 1) },
+                      new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0.7f, 0.5f), new GradientAlphaKey(0, 1) });
+            col.color = g;
+            var size = ps.sizeOverLifetime; size.enabled = true; size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 1f, 1, 0.3f));
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = p.glowSoft;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            return ps;
+        }
+
+        static void SetFlame(ParticleSystem fl, bool on)
+        {
+            if (fl == null) return;
+            if (on && !fl.isPlaying) fl.Play();
+            else if (!on && fl.isPlaying) fl.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        }
+
+        /// <summary>Show the gear of the active power-ups; blink in the last 2 seconds.</summary>
+        void UpdateGear(RunSession sess, in RunnerState s, float dt)
+        {
+            float t = Time.time;
+            bool Show(PowerKind k) => sess != null && sess.PowerActive(k) && (sess.PowerLeft(k) > 2.0 || Mathf.Repeat(t * 6f, 1f) < 0.6f);
+
+            bool flying = s.Flying;
+            bool jet = flying || Show(PowerKind.Jetpack);
+            if (jetpack.activeSelf != jet) jetpack.SetActive(jet);
+            SetFlame(flameL, flying);
+            SetFlame(flameR, flying);
+
+            bool shoes = Show(PowerKind.Shoes);
+            if (shoesL.activeSelf != shoes) { shoesL.SetActive(shoes); shoesR.SetActive(shoes); }
+
+            bool mag = Show(PowerKind.Magnet);
+            if (magnet.activeSelf != mag) magnet.SetActive(mag);
+            if (mag) magnet.transform.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(t * 20f) * 6f); // humming
+
+            bool shield = sess != null && sess.ShieldUp && (sess.PowerLeft(PowerKind.Shield) > 2.0 || Mathf.Repeat(t * 6f, 1f) < 0.6f);
+            if (bubblePop >= 0)
+            {
+                // burst: the bubble swells and fades out
+                bubblePop += dt / 0.3f;
+                if (!bubble.activeSelf) bubble.SetActive(true);
+                float k = Mathf.Clamp01(bubblePop);
+                bubble.transform.localScale = new Vector3(1.5f, 2.2f, 1.5f) * (1f + k * 0.8f);
+                bubbleMat.color = new Color(0.6f, 0.85f, 1f, 0.55f * (1 - k));
+                if (bubblePop >= 1) { bubblePop = -1; bubble.SetActive(false); }
+            }
+            else
+            {
+                if (bubble.activeSelf != shield) bubble.SetActive(shield);
+                if (shield)
+                {
+                    float w = 1f + Mathf.Sin(t * 5f) * 0.04f;
+                    bubble.transform.localScale = new Vector3(1.5f * w, 2.2f * (2f - w), 1.5f * w);
+                    bubbleMat.color = new Color(0.45f, 0.78f, 1f, 0.28f + Mathf.Sin(t * 3f) * 0.07f);
+                }
+            }
+        }
+
         void LateUpdate()
         {
             if (runner == null || runner.Session == null) return;
@@ -143,13 +294,16 @@ namespace DotBoard.Game.Art
             var s = runner.Visual;
             float dt = Time.deltaTime;
 
+            UpdateGear(runner.Mode == RunMode.Idle ? null : runner.Session, s, dt);
+
             // menu: the camera is in front of him, so he already faces it
             if (runner.Mode == RunMode.Idle) { IdlePose(); return; }
 
-            // shadow stays on the ground and shrinks while airborne
-            float air = Mathf.Clamp01((float)s.Y / 1.5f);
-            shadow.position = new Vector3(transform.position.x, 0.02f, transform.position.z);
+            // shadow stays on what is under him (road, ramp, roof) and shrinks while airborne
+            float air = Mathf.Clamp01((float)(s.Y - s.Floor) / 1.5f);
+            shadow.position = new Vector3(transform.position.x, (float)s.Floor + 0.02f, transform.position.z);
             shadow.localScale = Vector3.one * Mathf.Lerp(0.95f, 0.55f, air);
+            flyBlend = Mathf.SmoothDamp(flyBlend, s.Flying ? 1f : 0f, ref flyVel, 0.15f);
 
             // lean into lane changes
             float targetLean = (float)(RunnerMotor.LaneX[s.Lane] - s.X) * -9f;
@@ -170,13 +324,36 @@ namespace DotBoard.Game.Art
             lastRunTime = s.Time;
             runPhase += dt * Mathf.PI * 2f * Mathf.Min(2.7f, 1.9f + 0.004f * (float)s.Time);
             float phase = runPhase;
-            if (s.Rolling)
+            float punch = 1f;
+            if (pickupPunch >= 0) { pickupPunch += dt / 0.25f; punch = 1f + Mathf.Sin(Mathf.Clamp01(pickupPunch) * Mathf.PI) * 0.15f; if (pickupPunch >= 1) pickupPunch = -1; }
+            if (s.Flying || flyBlend > 0.5f)
+            {
+                // superhero flight: leaning forward, legs trailing, arms forward, a gentle bob and sway
+                rollSpin = 0;
+                float bob = Mathf.Sin(Time.time * 3f);
+                body.localRotation = Quaternion.Euler(Mathf.Lerp(10f, 32f, flyBlend), 0, lean * 1.6f + bob * 3f);
+                body.localPosition = new Vector3(0, bob * 0.06f, 0);
+                body.localScale = new Vector3(1, punch, 1);
+                Pose(28f + bob * 5f, 42f - bob * 5f, -165f, -20f, 0, 35f, 15f);
+            }
+            else if (s.Rolling)
             {
                 rollSpin += dt * 360f / (float)RunnerMotor.RollTime;
                 body.localRotation = Quaternion.Euler(rollSpin % 360f, 0, lean);
                 body.localPosition = new Vector3(0, 0.45f, 0);
                 body.localScale = new Vector3(1, 0.6f, 1);
                 Pose(-80, -80, 90, 90, 0, 110f, 60f);
+            }
+            else if (s.Airborne && m != null && m.InHighJump)
+            {
+                // spring-shoe jump: a tucked front flip over the obstacle
+                float k = Mathf.Clamp01((float)((s.Time - m.LastJumpAt) / RunnerMotor.HighJumpTime));
+                float flip = Mathf.SmoothStep(0f, 360f, Mathf.InverseLerp(0.1f, 0.8f, k));
+                var rot = Quaternion.Euler(flip, 0, lean);
+                body.localRotation = rot;
+                body.localPosition = Vector3.up * 0.9f - rot * (Vector3.up * 0.9f); // spin around the belly, not the feet
+                body.localScale = Vector3.one;
+                Pose(-95, -95, -120, -120, 0, 120f, 60f);
             }
             else if (s.Airborne)
             {
@@ -194,13 +371,16 @@ namespace DotBoard.Game.Art
                 body.localPosition = new Vector3(0, Mathf.Abs(Mathf.Cos(phase)) * 0.07f, 0);
                 body.localScale = Vector3.one;
                 Pose(swing * 46f, -swing * 46f, -swing * 50f, swing * 50f, Mathf.Sin(phase * 2) * 2f, -1, 80f);
+                body.localScale = new Vector3(1, punch, 1);
             }
+            // magnet: held up high in front, whatever the legs are doing
+            if (magnet.activeSelf && !s.Rolling) { armR.localRotation = Quaternion.Euler(-150f, 0, 10f); elbowR.localRotation = Quaternion.Euler(-10f, 0, 0); }
         }
 
         /// <summary>Standing on the menu: breathing, a little sway, a wave now and then.</summary>
         void IdlePose()
         {
-            crashT = -1; rollSpin = 0;
+            crashT = -1; rollSpin = 0; flyBlend = 0; bubblePop = -1; pickupPunch = -1;
             float t = Time.unscaledTime;
             body.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(t * 1.3f) * 2f);
             body.localPosition = new Vector3(0, Mathf.Sin(t * 2.6f) * 0.015f, 0);

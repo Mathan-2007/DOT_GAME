@@ -183,6 +183,13 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--gold); }
 .hud-dist { font-size: 36px; color: var(--white); margin-right: 20px; -unity-text-outline-width: 1px; -unity-text-outline-color: rgba(0, 0, 0, 0.6); }
 .hud-pause { width: 124px; height: 124px; border-radius: 62px; padding: 0; margin: 0; font-size: 46px; background-color: rgba(23, 30, 39, 0.78); }
 .pop { position: absolute; font-size: 90px; color: var(--orange); -unity-text-outline-width: 2px; -unity-text-outline-color: var(--stone); }
+.hud-powers { position: absolute; left: 40px; top: 220px; width: 330px; }
+.hud-power { flex-direction: row; align-items: center; padding: 10px 18px 10px 14px; margin-bottom: 12px; border-radius: 34px; background-color: rgba(23, 30, 39, 0.78); }
+.hud-power-dot { width: 40px; height: 40px; border-radius: 20px; margin-right: 14px; border-width: 3px; border-color: rgba(255, 255, 255, 0.85); }
+.hud-power-col { flex-grow: 1; }
+.hud-power-name { font-size: 28px; color: var(--white); -unity-font-definition: resource("UI/Fonts/Outfit-Bold"); margin: 0 0 6px 0; padding: 0; }
+.hud-power-track { height: 12px; border-radius: 6px; background-color: rgba(255, 255, 255, 0.18); overflow: hidden; }
+.hud-power-fill { height: 12px; border-radius: 6px; width: 100%; }
 .toast { position: absolute; left: 0; right: 0; top: 560px; -unity-text-align: middle-center; font-size: 84px; color: var(--white); -unity-text-outline-width: 3px; -unity-text-outline-color: var(--orange); letter-spacing: 4px; }
 .countdown { font-size: 320px; color: var(--white); -unity-text-align: middle-center; -unity-text-outline-width: 6px; -unity-text-outline-color: var(--orange); }
 

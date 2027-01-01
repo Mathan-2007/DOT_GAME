@@ -14,6 +14,7 @@ namespace DotBoard.Game
         public float lookAhead = 9f;
         [Range(0f, 1f)] public float followX = 0.6f;
         [Range(0f, 1f)] public float followY = 0.35f;
+        [Range(0f, 1f)] public float followHigh = 0.85f; // roofs and jetpack flight
         public float fovMin = 60f, fovMax = 68f;
         float kick; // short FOV punch on a shawarma catch
 
@@ -90,7 +91,10 @@ namespace DotBoard.Game
             look.localPosition = Vector3.Lerp(new Vector3(0, 1f, lookAhead), menuLook, e);
             Vector3 p = runner.transform.position;
             x = Mathf.SmoothDamp(x, p.x * followX, ref vx, 0.08f);
-            y = Mathf.SmoothDamp(y, p.y * followY, ref vy, 0.16f);
+            // jumps barely move the camera; riding a roof or flying lifts it almost all the way
+            var vis = runner.Visual;
+            float lifted = vis.Flying ? p.y : (float)vis.Floor;
+            y = Mathf.SmoothDamp(y, (p.y - lifted) * followY + lifted * followHigh, ref vy, vis.Flying ? 0.35f : 0.16f);
             target.position = new Vector3(x, y, p.z);
 
             if (runner.Motor != null)

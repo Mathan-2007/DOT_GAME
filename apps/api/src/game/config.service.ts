@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { desc, eq } from 'drizzle-orm';
-import { DEFAULT_CONFIG, GameConfig, LEGACY_CONFIG_V1, mergeConfig } from '@dotboard/sim';
+import { DEFAULT_CONFIG, GameConfig, LEGACY_CONFIG_V1, LEGACY_CONFIG_V2, mergeConfig, stripFeatures, upgradeConfig } from '@dotboard/sim';
 import { DB, DB_TOKEN } from '../db/db.module';
 import { gameConfigs } from '../db/schema';
 
@@ -37,20 +37,54 @@ export function payFor(kind: string, reward: string, free: boolean): number | nu
   return m ? Math.max(0, REWARDS.price - Number(m[1])) : null;
 }
 
+/**
+ * Game configs are versioned (table game_configs; runs store config_version).
+ *
+ * Trams + power-ups (config v3 sections `trains` / `powerups`) need app 1.0.15+. Apps that do
+ * not send `x-game-features: powerups` get the same config WITHOUT those sections, stored on the
+ * run as the NEGATIVE version (-31 = version 31 stripped), so old phones build exactly the
+ * track the server validates.
+ */
+export const GAME_FEATURES = 'powerups';
+
+const hasFeatures = (c: GameConfig) => !!c.trains && !!c.powerups;
+
 @Injectable()
 export class ConfigService {
   private cache = new Map<number, GameConfig>();
   constructor(@Inject(DB_TOKEN) private db: DB) {}
 
+  /** The live config. A saved config from before trams / power-ups is carried forward once as a new version with them. */
   async current(): Promise<GameConfig> {
     const [row] = await this.db.select().from(gameConfigs).orderBy(desc(gameConfigs.version)).limit(1);
     if (!row) return DEFAULT_CONFIG;
-    const cfg = row.data as GameConfig;
+    let cfg = row.data as GameConfig;
+    if (!hasFeatures(cfg)) {
+      const next = upgradeConfig(cfg);
+      next.version = cfg.version + 1;
+      await this.db.insert(gameConfigs).values({ version: next.version, data: next as any, createdBy: 'upgrade:v3' }).onConflictDoNothing();
+      const [again] = await this.db.select().from(gameConfigs).orderBy(desc(gameConfigs.version)).limit(1);
+      cfg = again.data as GameConfig;
+    }
     this.cache.set(cfg.version, cfg);
     return cfg;
   }
 
+  /** The config a new run plays: the live one, minus trams / power-ups for apps that do not know them. */
+  async forRun(features: boolean): Promise<GameConfig> {
+    const cfg = await this.current();
+    if (features) return cfg;
+    const plain = stripFeatures(cfg);
+    plain.version = -cfg.version;
+    return plain;
+  }
+
   async get(version: number): Promise<GameConfig> {
+    if (version < 0) {
+      const plain = stripFeatures(await this.get(-version));
+      plain.version = version;
+      return plain;
+    }
     const hit = this.cache.get(version);
     if (hit) return hit;
     const [row] = await this.db.select().from(gameConfigs).where(eq(gameConfigs.version, version));
@@ -59,6 +93,7 @@ export class ConfigService {
       return row.data as GameConfig;
     }
     if (version === DEFAULT_CONFIG.version) return DEFAULT_CONFIG;
+    if (version === 2) return LEGACY_CONFIG_V2;
     if (version === 1) return LEGACY_CONFIG_V1;
     throw new Error('unknown config version ' + version);
   }

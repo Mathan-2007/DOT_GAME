@@ -254,6 +254,58 @@ namespace DotBoard.Game.Art
             return k.Bake("Truck", parent);
         }
 
+        /// <summary>Street tram with a steel ramp in front (glowing stripes on the deck): run up the ramp and ride on the roof.
+        /// z 0..rampLen = ramp (rises to the roof height), then the tram body to rampLen + len.
+        /// The roof is flat at RunSession.RoofHeight so the runner's feet sit exactly on it.</summary>
+        public static GameObject Train(Transform parent, GameConfig cfg)
+        {
+            var tr = cfg.trains ?? new TrainsCfg();
+            float ramp = (float)tr.rampLen, len = (float)tr.len, roof = (float)DotBoard.Runner.RunSession.RoofHeight;
+            float z0 = ramp, zc = ramp + len / 2;
+            var k = new MeshKit();
+
+            // ramp: a sloped steel deck with side rails, struts and glowing "up" arrows
+            float slope = Mathf.Atan2(roof, ramp) * Mathf.Rad2Deg, deck = Mathf.Sqrt(ramp * ramp + roof * roof);
+            k.Box(new Vector3(0, roof / 2 - 0.06f, ramp / 2), new Vector3(2.0f, 0.12f, deck), P.rampDeck, new Vector3(-slope, 0, 0));
+            foreach (float x in new[] { -1.02f, 1.02f })
+            {
+                k.Box(new Vector3(x, roof / 2 + 0.1f, ramp / 2), new Vector3(0.08f, 0.2f, deck), P.kerbOrange, new Vector3(-slope, 0, 0)); // rail
+                for (int i = 1; i <= 3; i++)
+                {
+                    float zz = ramp * i / 4f, h = roof * zz / ramp;
+                    k.Box(new Vector3(x * 0.9f, h / 2, zz), new Vector3(0.1f, h, 0.1f), P.slate);                         // struts
+                }
+            }
+            for (int i = 0; i < 4; i++) // glowing stripes across the deck: "run up here"
+            {
+                float zz = 0.7f + i * (ramp - 1.2f) / 3f, h = roof * zz / ramp + 0.01f;
+                k.Box(new Vector3(0, h, zz), new Vector3(1.7f, 0.03f, 0.22f), P.chevron, new Vector3(-slope, 0, 0));
+            }
+            k.Box(new Vector3(0, 0.008f, -0.35f), new Vector3(2.0f, 0.012f, 0.22f), P.chevron);                                // glowing foot line
+
+            // body: teal and cream tram, lit window band, rounded-ish nose, bogies
+            k.Box(new Vector3(0, 0.35f + (roof - 0.35f) / 2, zc), new Vector3(2.2f, roof - 0.35f, len), P.tramBody);
+            k.Box(new Vector3(0, 1.0f, zc), new Vector3(2.22f, 0.5f, len - 0.1f), P.tramCream);                                 // cream waist band
+            k.Box(new Vector3(0, 2.05f, zc), new Vector3(2.24f, 0.75f, len - 0.6f), P.windowGlow);                              // window band
+            for (int i = 0; i < 6; i++) k.Box(new Vector3(0, 2.05f, z0 + 0.6f + i * (len - 1.2f) / 5f), new Vector3(2.26f, 0.8f, 0.12f), P.tramBody); // pillars
+            k.Box(new Vector3(0, roof - 0.03f, zc), new Vector3(2.1f, 0.06f, len - 0.2f), P.tramCream);                          // flat roof deck
+            k.Box(new Vector3(0, roof + 0.04f, zc), new Vector3(2.16f, 0.08f, 0.1f), P.kerbOrange);                              // mid roof seam
+            foreach (float x in new[] { -1.05f, 1.05f }) k.Box(new Vector3(x, roof + 0.03f, zc), new Vector3(0.08f, 0.08f, len - 0.2f), P.kerbOrange); // roof edges
+            k.Box(new Vector3(0, 1.75f, z0 - 0.02f), new Vector3(1.9f, 1.1f, 0.06f), P.glass);                                  // front screen (behind the ramp)
+            foreach (float x in new[] { -0.75f, 0.75f }) k.Box(new Vector3(x, 0.75f, z0 - 0.03f), new Vector3(0.3f, 0.2f, 0.05f), P.headlight);
+            foreach (float zz in new[] { z0 + 2.2f, z0 + len - 2.2f })
+            {
+                k.Box(new Vector3(0, 0.22f, zz), new Vector3(1.9f, 0.3f, 2.4f), P.slate);                                        // bogie
+                foreach (float x in new[] { -0.95f, 0.95f })
+                    foreach (float dz in new[] { -0.7f, 0.7f })
+                        k.Cylinder(new Vector3(x, 0.3f, zz + dz), new Vector3(0.6f, 0.12f, 0.6f), P.tire, new Vector3(0, 0, 90));
+            }
+            foreach (float x in new[] { -0.8f, 0.8f }) k.Box(new Vector3(x, 0.9f, z0 + len - 0.02f), new Vector3(0.22f, 0.3f, 0.05f), P.tailLight);
+            var g = k.Bake("Train", parent);
+            Quad(g.transform, "RampGlow", new Vector3(0, 1.0f, 0.4f), new Vector3(2.6f, 1.4f, 1), Tint(P.glowSoft, new Color(1f, 0.55f, 0.15f, 0.3f)));
+            return g;
+        }
+
         // ------------------------------------------------------------------ pickups
 
         /// <summary>Signature gold coin (see SignatureArt.CoinBody) that spins and twinkles.</summary>
@@ -297,6 +349,82 @@ namespace DotBoard.Game.Art
             Steam(root.transform, new Vector3(0, 1.95f, 0));
             var parts = root.AddComponent<PickupParts>();
             parts.spin = spin; parts.baseY = 1.25f; parts.sparkles = new[] { s1, s2 };
+            return root;
+        }
+
+        /// <summary>Colour of each power-up (token, halo, HUD bar, burst).</summary>
+        public static Color PowerColor(PowerKind k) => k switch
+        {
+            PowerKind.Jetpack => new Color(1f, 0.55f, 0.15f),
+            PowerKind.Shoes => new Color(0.35f, 0.95f, 0.35f),
+            PowerKind.Magnet => new Color(1f, 0.25f, 0.28f),
+            _ => new Color(0.35f, 0.75f, 1f),
+        };
+
+        /// <summary>A floating power-up token: the item inside a glowing ring, a halo and a light beam,
+        /// each kind in its own colour and shape so it reads at a glance.</summary>
+        public static GameObject Power(Transform parent, PowerKind kind)
+        {
+            var col = PowerColor(kind);
+            var root = new GameObject("Power" + kind);
+            root.transform.SetParent(parent, false);
+            var spin = new GameObject("Spin").transform;
+            spin.SetParent(root.transform, false);
+            spin.localPosition = new Vector3(0, 1.2f, 0);
+
+            var k = new MeshKit();
+            switch (kind)
+            {
+                case PowerKind.Jetpack:
+                    foreach (float x in new[] { -0.17f, 0.17f })
+                    {
+                        k.Cylinder(new Vector3(x, 0.05f, 0), new Vector3(0.26f, 0.62f, 0.26f), P.jetMetal);
+                        k.Ball(new Vector3(x, 0.36f, 0), new Vector3(0.26f, 0.2f, 0.26f), P.magnetRed);
+                        k.Shape(ProcMesh.Frustum, new Vector3(x, -0.36f, 0), new Vector3(0.22f, 0.2f, 0.22f), P.slate, new Vector3(180, 0, 0));
+                        k.Shape(ProcMesh.Frustum, new Vector3(x, -0.56f, 0), new Vector3(0.18f, 0.3f, 0.18f), P.flame, new Vector3(180, 0, 0));
+                    }
+                    k.Box(new Vector3(0, 0.1f, -0.1f), new Vector3(0.36f, 0.42f, 0.1f), P.slate);
+                    k.Box(new Vector3(0, 0.12f, 0.14f), new Vector3(0.12f, 0.12f, 0.02f), P.chevron);
+                    break;
+                case PowerKind.Shoes:
+                    k.Box(new Vector3(0, -0.12f, 0.02f), new Vector3(0.32f, 0.09f, 0.62f), P.white);                  // sole
+                    k.Ball(new Vector3(0, 0.02f, -0.06f), new Vector3(0.32f, 0.26f, 0.5f), P.springGreen);             // upper
+                    k.Ball(new Vector3(0, 0.0f, 0.2f), new Vector3(0.28f, 0.18f, 0.28f), P.springGreen);               // toe
+                    k.Box(new Vector3(0, 0.18f, -0.22f), new Vector3(0.26f, 0.16f, 0.14f), P.springGreen);             // heel collar
+                    for (int i = 0; i < 3; i++) k.Box(new Vector3(0, 0.08f, 0.0f + i * 0.08f), new Vector3(0.24f, 0.02f, 0.03f), P.white); // laces
+                    for (int i = 0; i < 4; i++) k.Shape(ProcMesh.Torus, new Vector3(0, -0.2f - i * 0.07f, 0.02f), new Vector3(0.24f, 0.35f, 0.24f), P.chrome); // spring
+                    break;
+                case PowerKind.Magnet:
+                    foreach (float x in new[] { -0.2f, 0.2f })
+                    {
+                        k.Box(new Vector3(x, 0.08f, 0), new Vector3(0.16f, 0.46f, 0.18f), P.magnetRed);
+                        k.Box(new Vector3(x, 0.36f, 0), new Vector3(0.17f, 0.12f, 0.19f), P.chrome);                  // silver tips
+                    }
+                    k.Box(new Vector3(0, -0.18f, 0), new Vector3(0.56f, 0.16f, 0.18f), P.magnetRed);
+                    k.Ball(new Vector3(-0.2f, -0.16f, 0), new Vector3(0.18f, 0.18f, 0.18f), P.magnetRed);
+                    k.Ball(new Vector3(0.2f, -0.16f, 0), new Vector3(0.18f, 0.18f, 0.18f), P.magnetRed);
+                    break;
+                default: // shield
+                    k.Box(new Vector3(0, 0.06f, 0.02f), new Vector3(0.5f, 0.46f, 0.08f), P.shieldBlue);
+                    k.Ball(new Vector3(0, -0.17f, 0.02f), new Vector3(0.5f, 0.42f, 0.08f), P.shieldBlue);
+                    k.Box(new Vector3(0, 0.0f, 0.07f), new Vector3(0.08f, 0.42f, 0.02f), P.white);
+                    k.Box(new Vector3(0, 0.08f, 0.07f), new Vector3(0.3f, 0.08f, 0.02f), P.white);
+                    break;
+            }
+            k.Shape(ProcMesh.Torus, Vector3.zero, new Vector3(1.05f, 0.5f, 1.05f), P.chevron, new Vector3(90, 0, 0));    // ring around the item
+            var item = k.Bake("Item", spin);
+            item.transform.localScale = Vector3.one * 1.1f;
+
+            var ringTint = new Material(P.glowSoft) { color = new Color(col.r, col.g, col.b, 0.6f) };
+            Quad(root.transform, "Halo", new Vector3(0, 1.2f, 0.05f), Vector3.one * 2.0f, ringTint);
+            Quad(root.transform, "Beam", new Vector3(0, 2.6f, 0.1f), new Vector3(0.6f, 4.6f, 1), new Material(P.glowSoft) { color = new Color(col.r, col.g, col.b, 0.2f) });
+            var floor = new MeshKit();
+            floor.Shape(ProcMesh.Torus, new Vector3(0, 0.06f, 0), new Vector3(1.2f, 0.22f, 1.2f), P.chevron);
+            floor.Bake("Ring", root.transform);
+            var s1 = Quad(root.transform, "Sparkle1", new Vector3(0.4f, 1.65f, -0.1f), Vector3.one * 0.45f, Tint(P.sparkle, col));
+            var s2 = Quad(root.transform, "Sparkle2", new Vector3(-0.42f, 0.9f, -0.1f), Vector3.one * 0.35f, Tint(P.sparkle, col));
+            var parts = root.AddComponent<PickupParts>();
+            parts.spin = spin; parts.baseY = 1.2f; parts.sparkles = new[] { s1, s2 };
             return root;
         }
 

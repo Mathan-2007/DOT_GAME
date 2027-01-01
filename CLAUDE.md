@@ -27,11 +27,26 @@ play. Rare golden shawarmas = score. Coins = weekly ranking.
 - 3 lives per IST day. A life is spent when a run STARTS on the server.
 - Score = shawarmas collected in a run. Best of 3 runs counts for the day.
 - Difficulty rises smoothly every second (no levels, no banners): speed climbs in a straight
-  line (config v2: base 13 m/s + 0.1 m/s per second, gain 0). The run is endless (no
+  line (base 13 m/s + 0.1 m/s per second, gain 0). The run is endless (no
   shawarma cap; server limit 60 min per run): each shawarma comes a little later than the
   last, tuned so most players stop around 30. Admin panel: Settings -> "How hard is the game?"
   (saves the moment a choice is tapped; every player gets it from their next run).
-  Built-in config v1 (`LEGACY_CONFIG_V1`) is kept so old runs still validate.
+  Road levels (owner, 2027-01-01): Very easy (= the old Normal), Medium (= the old Hard), Hard,
+  Very hard (both new, much tougher). The old Very easy / Easy are gone. Each level is harder
+  than the one before in every road number (`LEVEL_VALUES` in apps/admin/src/pages/Settings.tsx,
+  mirrored in PowerUpTests.Preset).
+  Built-in configs v1 (`LEGACY_CONFIG_V1`) and v2 (`LEGACY_CONFIG_V2`) are kept so old runs still validate.
+- Trams + power-ups (config v3 sections `trains` / `powerups`; app 1.0.15+):
+  ramped street trams (run up the ramp, ride the roof, fall off the end; hitting the side = crash),
+  and power-ups on the road: Jetpack (fly above everything, collect the sky coin trail), Spring
+  shoes (high jump over bar signs, onto truck / tram roofs), Coin magnet (coins of every lane),
+  Shield (absorbs one crash). They help with dodging and coins, never add shawarmas by themselves.
+  The server checks them too: power-up pickups are validated like shawarmas, a coin from another
+  lane only counts inside a magnet window, sky coins only inside a jetpack window.
+  Apps send `x-game-features: powerups` on every request; apps that do not get the same config
+  without trams / power-ups, stored on the run as the NEGATIVE version (-31 = v31 stripped), so
+  old phones still build the exact track the server validates. A saved config from before v3 is
+  carried forward once with the new sections (`ConfigService.current`).
 - The score voucher is made by the server right after the first run that scores; it is valid
   12 h from then. A better later run raises it; the expiry never moves (30 now, 25 an hour
   later -> still 30, 11 h left). Given/expired vouchers never change. No "lock" button.

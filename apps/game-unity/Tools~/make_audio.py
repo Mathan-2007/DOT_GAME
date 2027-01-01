@@ -361,3 +361,71 @@ lead_wet = wrap(reverb(lead, 1.3, 0.35))
 music = drums + bass * duck + pad * duck + lead_wet
 music = wrap(np.concatenate([music, np.zeros(0)]))
 write("music_loop", limit(music, 1.3), loop=True, peak=0.8)
+
+# ------------------------------------------------------------------ power-ups (after the music, so the
+# random stream of every sound above stays the same and their files do not change)
+
+# Power-up pickup: a quick rising "power on" sweep into a bright bell chord.
+sec = 0.7
+pw = 0.6 * np.sin(sweep_phase(300, 1500, 0.28, 0.7)) * adsr(int(0.28 * SR), 0.005, 0.05, 0.8, 0.08)
+pw = np.pad(pw, (0, int(sec * SR) - len(pw)))
+for k, n_ in enumerate([84, 88, 91]):
+    pw = place(pw, fm_bell(note(n_), 0.5, 0.2, ratio=2.0, index=1.2), 0.18 + k * 0.04, 0.5)
+pw = place(pw, sparkle(0.5, 8, 6000, 11000, 0.04), 0.2, 0.3)
+write("powerup", reverb(pw, 1.0, 0.22), peak=0.8)
+
+# Jetpack ignition: a thump and a rushing roar that settles.
+sec = 0.9
+jet = 0.9 * np.sin(sweep_phase(90, 45, 0.25)) * expdec(0.25, 0.06)
+jet = np.pad(jet, (0, int(sec * SR) - len(jet)))
+roar = svf(noise(sec), np.linspace(900, 2600, int(sec * SR)), 0.9, "bp") + 0.6 * svf(noise(sec), 300, 0.8, "lp")
+jet += roar * adsr(int(sec * SR), 0.03, 0.2, 0.6, 0.4)
+write("jetpack", limit(reverb(jet, 0.8, 0.15), 1.4), peak=0.8)
+
+# Jetpack loop: steady thrust rumble with a slow flutter (seamless 2 s loop).
+sec = 2.0
+tt = T(sec)
+thrust = svf(noise(sec), 700, 0.7, "lp") + 0.5 * svf(noise(sec), 1800, 1.2, "bp")
+thrust *= 0.8 + 0.2 * np.sin(2 * np.pi * 3.0 * tt)  # 3 Hz flutter: whole cycles in 2 s
+write("jetpack_loop", thrust, loop=True, peak=0.5)
+
+# Spring shoes jump: a cartoon "boing" (pitch wobble) with a metal spring twang.
+sec = 0.5
+f = 220 + 380 * (1 - np.exp(-T(sec) / 0.06)) + 60 * np.sin(2 * np.pi * 14 * T(sec)) * np.exp(-T(sec) / 0.2)
+boing = np.sin(2 * np.pi * np.cumsum(f) / SR) * expdec(sec, 0.18, 0.003)
+boing += 0.3 * sum(np.sin(2 * np.pi * fr * T(sec)) * np.exp(-T(sec) / 0.12) for fr in (1320, 2210, 3050))
+write("spring", reverb(boing, 0.5, 0.12), peak=0.75)
+
+# Magnet on: an electric hum that swells with a zap on top.
+sec = 0.6
+tt = T(sec)
+hum = sum(np.sin(2 * np.pi * 110 * h * tt) / h for h in range(1, 8)) * adsr(int(sec * SR), 0.05, 0.15, 0.6, 0.3)
+zap = svf(noise(sec), np.linspace(8000, 1200, int(sec * SR)), 2.5, "bp") * expdec(sec, 0.08, 0.002)
+write("magnet", reverb(0.5 * hum + 0.7 * zap, 0.6, 0.15), peak=0.75)
+
+# Shield on: a soft glassy "bubble" rising chord.
+sec = 0.8
+sh = np.zeros(int(sec * SR))
+for k, n_ in enumerate([76, 83, 88]):
+    sh = place(sh, fm_bell(note(n_), 0.6, 0.3, ratio=1.5, index=0.9), k * 0.05, 0.55)
+sh = place(sh, np.sin(sweep_phase(400, 900, 0.3)) * expdec(0.3, 0.1) * 0.4, 0.0, 1.0)
+write("shield_on", reverb(sh, 1.2, 0.3), peak=0.75)
+
+# Shield saves you: a bright glass shatter and a whoosh.
+sec = 0.8
+tt = T(sec)
+shatter = sum(np.sin(2 * np.pi * fr * tt) * np.exp(-tt / d) for fr, d in ((2637, 0.2), (3520, 0.15), (4699, 0.1), (5920, 0.08), (7040, 0.06)))
+shatter += 1.5 * svf(noise(sec), 6000, 0.8, "hp") * expdec(sec, 0.05, 0.001)
+shatter += 0.6 * svf(noise(sec), np.linspace(3000, 500, int(sec * SR)), 1.0, "bp") * adsr(int(sec * SR), 0.01, 0.1, 0.4, 0.4)
+write("shield_break", limit(reverb(shatter, 1.0, 0.25), 1.5), peak=0.85)
+
+# Power-up running out: two soft falling notes.
+pe = np.zeros(int(0.6 * SR))
+for k, n_ in enumerate([79, 72]):
+    pe = place(pe, fm_bell(note(n_), 0.4, 0.15, ratio=2.0, index=0.8), k * 0.14, 0.6)
+write("power_end", reverb(pe, 0.8, 0.2), peak=0.6)
+
+# Landing on a roof: a short metallic thud.
+sec = 0.3
+land = np.sin(sweep_phase(160, 60, sec)) * expdec(sec, 0.05) + 0.3 * sum(np.sin(2 * np.pi * fr * T(sec)) * np.exp(-T(sec) / 0.05) for fr in (420, 910, 1530))
+write("land", reverb(land, 0.5, 0.1), peak=0.7)

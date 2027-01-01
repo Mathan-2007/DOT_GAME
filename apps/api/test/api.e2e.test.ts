@@ -42,8 +42,8 @@ async function register(phone: string, name: string, deviceId: string) {
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 /** play one run: start, wait `ms`, send a perfect pickup log for that length */
-async function play(token: string, ms: number, tamper?: (rep: ReturnType<typeof perfectReport>) => void) {
-  const s = await http().post('/runs/start').set(auth(token));
+async function play(token: string, ms: number, tamper?: (rep: ReturnType<typeof perfectReport>) => void, features = false) {
+  const s = await http().post('/runs/start').set({ ...auth(token), ...(features ? { 'x-game-features': 'powerups' } : {}) });
   if (s.status !== 201) return { start: s };
   clock.advance(ms + 300);
   const rep = perfectReport(s.body.seed, ms, s.body.config);
@@ -245,12 +245,53 @@ describe('Dot Board API', () => {
 
   it('admin can publish a new difficulty config; new runs use it', async () => {
     const c = await http().put('/admin/config').set(auth(admin)).send({ shawarma: { gapPerShawarma: 0.25 } });
-    expect(c.body.version).toBe(3); // built-in default is version 2
+    expect(c.body.version).toBe(4); // built-in default is version 3
     expect(c.body.shawarma.gapPerShawarma).toBe(0.25);
+    expect(c.body.powerups).toBeDefined(); // trams + power-ups carried into the new version
     const t = (await register('9444444444', 'Meena', 'device-m-000001')).body.accessToken;
     const r = await play(t, 60_000);
-    expect(r.start.body.config.version).toBe(3);
+    expect(r.start.body.config.version).toBe(-4); // an app without power-ups gets version 4 minus them
+    expect(r.start.body.config.shawarma.gapPerShawarma).toBe(0.25);
     expect(r.end!.body.status).toBe('valid');
+  });
+
+  it('apps that know power-ups get trams + power-ups, and their runs (magnet, sky coins) validate', async () => {
+    const t = (await register('9444444445', 'Kavya', 'device-pw-00001')).body.accessToken;
+    const r = await play(t, 240_000, undefined, true);
+    expect(r.start.body.config.version).toBe(4);
+    expect(r.start.body.config.trains.rampLen).toBeGreaterThan(0);
+    expect(r.start.body.config.powerups.jetpackS).toBeGreaterThan(0);
+    expect(r.rep!.powers!.length).toBeGreaterThan(3);
+    expect(r.rep!.air!.length).toBeGreaterThan(0);
+    expect(r.end!.body.status).toBe('valid');
+    expect(r.end!.body.coins).toBe(Math.min(400, r.rep!.coins.length + r.rep!.air!.length));
+  });
+
+  it('sky coins claimed without the jetpack reject the run', async () => {
+    const t = (await register('9444444446', 'Anu', 'device-pw-00002')).body.accessToken;
+    const r = await play(t, 240_000, (rep) => { rep.powers = []; }, true);
+    expect(r.end!.body.status).toBe('rejected');
+    expect(r.end!.body.reasons.join(',')).toContain('air_not_allowed');
+  });
+
+  it('a saved config from before power-ups is carried forward once with them', async () => {
+    const c = new Client({ connectionString: URL });
+    await c.connect();
+    const { rows } = await c.query('select data from game_configs order by version desc limit 1');
+    const old = { ...rows[0].data, version: 10 };
+    delete old.trains;
+    delete old.powerups;
+    await c.query('insert into game_configs (version, data) values ($1, $2)', [10, old]);
+    await c.end();
+    const t = (await register('9444444447', 'Ravi', 'device-pw-00003')).body.accessToken;
+    const a = await play(t, 30_000, undefined, true);
+    expect(a.start.body.config.version).toBe(11);
+    expect(a.start.body.config.powerups).toBeDefined();
+    expect(a.end!.body.status).toBe('valid');
+    const b = await play(t, 30_000, undefined, true);
+    expect(b.start.body.config.version).toBe(11); // only once
+    const cur = await http().get('/admin/config').set(auth(admin));
+    expect(cur.body.version).toBe(11);
   });
 
   it('stats for the counter dashboard', async () => {

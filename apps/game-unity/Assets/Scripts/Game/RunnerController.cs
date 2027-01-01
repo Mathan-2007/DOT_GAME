@@ -66,13 +66,13 @@ namespace DotBoard.Game
             RunStarted?.Invoke(Session);
         }
 
-        public void BeginDemo() => BeginRun(UnityEngine.Random.Range(1, int.MaxValue), new GameConfig(), RunMode.Demo);
+        public void BeginDemo() => BeginRun(UnityEngine.Random.Range(1, int.MaxValue), GameConfig.Default(), RunMode.Demo);
 
         /// <summary>Menu view: the runner stands still at the start of a street (nothing moves, nothing is reported).</summary>
         public void ShowIdle()
         {
             CancelInvoke(nameof(BeginDemo));
-            Session = new RunSession(7, new GameConfig()); // never begun: the motor stays at the start line
+            Session = new RunSession(7, GameConfig.Default()); // never begun: the motor stays at the start line
             HoldingCrash = false;
             Mode = RunMode.Idle;
             Paused = false;

@@ -29,10 +29,10 @@ export class GameService {
   }
 
   /** Spends a life immediately. Closing the app does not give it back. Admins play practice runs: no life used. */
-  async startRun(userId: string) {
+  async startRun(userId: string, features = false) {
     const now = this.clock.now();
     const day = istDay(now);
-    const cfg = await this.config.current();
+    const cfg = await this.config.forRun(features);
     if (await this.isAdmin(userId)) {
       const seed = randomInt(1, 2 ** 31 - 1);
       const [run] = await this.db.insert(runs).values({ userId, day, seed, configVersion: cfg.version, startedAt: now, practice: true }).returning();

@@ -68,9 +68,7 @@ namespace DotBoard.Game
                 if (runner.Mode != RunMode.Player || !shawarma) return;
                 Haptics.Medium();
                 ui.Hud.Flash();                                      // golden screen glow
-                var rig = mainCamera != null ? mainCamera.GetComponentInParent<CameraRig>() : null;
-                if (rig == null) rig = FindAnyObjectByType<CameraRig>();
-                rig?.Kick();
+                Rig()?.Kick();
             };
             runner.ShowIdle();
             sound.SetMusic(true);
@@ -378,7 +376,25 @@ namespace DotBoard.Game
             {
                 case RunEventKind.NearMiss: ui.Hud.Toast(Loc.T("hud.near")); break; // no vibration, no slow motion (owner)
                 case RunEventKind.Crash: if (e.Crash != CrashKind.None) Haptics.Heavy(); break;
+                case RunEventKind.PowerUp:
+                    ui.Hud.Toast(Loc.T("hud.power." + e.Power), 1.1f);
+                    Haptics.Medium();
+                    Rig()?.Kick(e.Power == PowerKind.Jetpack ? 6f : 4f);
+                    break;
+                case RunEventKind.ShieldSave:
+                    ui.Hud.Toast(Loc.T("hud.shield.saved"), 1.1f);
+                    Haptics.Heavy();
+                    break;
             }
+        }
+
+        CameraRig rig;
+        CameraRig Rig()
+        {
+            if (rig != null) return rig;
+            rig = mainCamera != null ? mainCamera.GetComponentInParent<CameraRig>() : null;
+            if (rig == null) rig = FindAnyObjectByType<CameraRig>();
+            return rig;
         }
 
         RunSession watched;
@@ -391,6 +407,7 @@ namespace DotBoard.Game
                 if (s != watched) { watched = s; QualityTier.ResetWatch(); }
                 if (!runner.Paused) QualityTier.Watch(Time.unscaledDeltaTime);   // slow phone: step quality down
                 ui.Hud.Bind(s.Shawarmas, s.Coins, s.Motor.Z);
+                ui.Hud.BindPowers(s);
                 if (Time.unscaledTime >= nextSave && !runner.Paused) { SavePending(s.BuildReport(), final: false); nextSave = Time.unscaledTime + SaveEvery; }
             }
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Back(); // Android back button

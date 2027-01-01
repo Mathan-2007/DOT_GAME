@@ -86,6 +86,10 @@ namespace DotBoard.Game.Net
         }
 
         public Awaitable<TodayDto> Today() => Send<TodayDto>("GET", "/v1/me/today");
+        /// <summary>What this app can play: the server sends trams + power-ups only to apps that say so
+        /// (older apps get the same track without them, so their runs still validate).</summary>
+        public const string GameFeatures = "powerups";
+
         public Awaitable<StartRunDto> StartRun() => Send<StartRunDto>("POST", "/v1/runs/start", new { });
         public Awaitable<EndRunDto> EndRun(string runId, RunReport report) => Send<EndRunDto>("POST", $"/v1/runs/{runId}/end", report);
         public Awaitable<LockDto> LockDay() => Send<LockDto>("POST", "/v1/day/lock", new { });
@@ -160,6 +164,7 @@ namespace DotBoard.Game.Net
             if (authorise && !string.IsNullOrEmpty(access)) req.SetRequestHeader("Authorization", "Bearer " + access);
             var integrity = Integrity.Token;
             if (!string.IsNullOrEmpty(integrity)) req.SetRequestHeader("x-integrity-token", integrity);
+            req.SetRequestHeader("x-game-features", GameFeatures);
             req.timeout = 15;
 
             await req.SendWebRequest();

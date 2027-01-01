@@ -35,6 +35,17 @@ Where things are
 - `Plugins/Android` - Keystore-encrypted token storage, haptics, admin-panel WebView.
 - `Tools~/make_audio.py` - regenerates the placeholder sounds in `Resources/Audio`.
 
+Trams and power-ups (config v3, `Tests/EditMode/PowerUpTests`):
+- `RunSession.FloorAt` gives the height under the runner (road 0, tram ramp, truck / tram roof
+  at `RoofHeight` 3.1 m); `RunnerMotor` climbs it, lands on it and falls off its end. Below a
+  roof inside a truck / tram = crash (`CrashKind.Train` for trams).
+- Power-ups come from the level (`Level.Powers`, `Level.Air` = the jetpack's sky coins) and last
+  `config.powerups.*S` seconds: jetpack (`Motor.Flying`, invulnerable, sky coins only), spring
+  shoes (`Motor.HighJump`, apex 3.9 m), coin magnet (coins of every lane, logged with the
+  runner's lane), shield (one crash absorbed, then a short pass-through).
+- Art: `StreetArt.Train` / `StreetArt.Power`, gear on `RunnerAvatar`, bursts in `PickupFx`,
+  timer bars in the HUD (`HudScreen.BindPowers`), sounds from `Tools~/make_audio.py`.
+
 Client-side safety nets: a run report is saved every 3 s and re-sent on the next launch
 if the app is killed; the score shown is always the server's verdict.
 

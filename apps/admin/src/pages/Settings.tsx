@@ -4,43 +4,44 @@ import { ErrorLine, useToast } from '../ui/kit';
 
 /* ------------------------------------------------------------------ difficulty presets
  * Two simple choices instead of 20 numbers:
- *   how hard the road is (5 steps) and how often shawarmas come (3 steps).
- * "Normal" + "Normal" = the tuned default where most players stop around 30.
+ *   how hard the road is (4 levels) and how often shawarmas come (3 steps).
+ * "Very easy" is the old "Normal" (most players stop around 30), "Medium" the old "Hard";
+ * "Hard" and "Very hard" are new and much tougher. Each level is clearly harder than the one before:
+ * faster start, faster climb, more blocked lanes from the first second, tighter rows.
  * Every choice saves straight away (no Save button).
  */
 const LEVELS = [
-  { id: -2, name: 'Very easy', note: 'Speed climbs slowly, lots of free lanes' },
-  { id: -1, name: 'Easy', note: 'A bit slower, fewer blocked lanes' },
-  { id: 0, name: 'Normal', note: 'Tuned: most players stop around 30' },
-  { id: 1, name: 'Hard', note: 'Speed climbs faster, more blocked lanes' },
-  { id: 2, name: 'Very hard', note: 'Fast and crowded, very few pass 30' },
+  { id: 0, name: 'Very easy', note: 'Tuned: most players stop around 30' },
+  { id: 1, name: 'Medium', note: 'Faster, more blocked lanes' },
+  { id: 2, name: 'Hard', note: 'Fast from the start, crowded rows: a real challenge' },
+  { id: 3, name: 'Very hard', note: 'Very fast and packed: only the best pass 20' },
 ];
+/** Road numbers for each level. Speed rises in a straight line: start speed + a steady gain every second (gain 0). */
+const LEVEL_VALUES: Record<number, Record<string, number>> = {
+  0: { 'speed.base': 13, 'speed.gain': 0, 'speed.drift': 0.1, 'density.twoLaneBase': 0.1, 'density.twoLaneGain': 0.5, 'density.tripleGain': 0.35, 'density.rowGapBase': 1.25 },
+  1: { 'speed.base': 14, 'speed.gain': 0, 'speed.drift': 0.125, 'density.twoLaneBase': 0.1, 'density.twoLaneGain': 0.58, 'density.tripleGain': 0.43, 'density.rowGapBase': 1.17 },
+  2: { 'speed.base': 16, 'speed.gain': 0, 'speed.drift': 0.17, 'density.twoLaneBase': 0.2, 'density.twoLaneGain': 0.62, 'density.tripleGain': 0.55, 'density.rowGapBase': 1.08 },
+  3: { 'speed.base': 18, 'speed.gain': 0, 'speed.drift': 0.22, 'density.twoLaneBase': 0.3, 'density.twoLaneGain': 0.6, 'density.tripleGain': 0.68, 'density.rowGapBase': 1.0 },
+};
 const FREQ = [
   { id: -1, name: 'More often', note: 'Higher scores, bigger discounts' },
   { id: 0, name: 'Normal', note: 'Default' },
   { id: 1, name: 'Less often', note: 'Lower scores, smaller discounts' },
 ];
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
-/** Speed rises in a straight line: start speed + a steady gain every second (gain 0 = no early jump). */
-function presetValues(level: number, freq: number): Record<string, number> {
+function freqValues(freq: number): Record<string, number> {
   return {
-    'speed.base': r3(13 + 1 * level),
-    'speed.gain': 0,
-    'speed.drift': r3(0.1 + 0.025 * level),
-    'density.twoLaneGain': r3(0.5 + 0.08 * level),
-    'density.tripleGain': r3(0.35 + 0.08 * level),
-    'density.rowGapBase': r3(1.25 - 0.08 * level),
     'shawarma.gapBase': r3(3.6 + 0.6 * freq),
     'shawarma.gapPerShawarma': r3(0.1 + 0.03 * freq),
   };
 }
-const LEVEL_KEYS = ['speed.base', 'speed.gain', 'speed.drift', 'density.twoLaneGain', 'density.tripleGain', 'density.rowGapBase'];
+const LEVEL_KEYS = Object.keys(LEVEL_VALUES[0]);
 const FREQ_KEYS = ['shawarma.gapBase', 'shawarma.gapPerShawarma'];
 
 const get = (cfg: any, path: string): number => path.split('.').reduce((o, k) => o?.[k], cfg);
 function detect(cfg: GameConfig, keys: string[], options: { id: number }[], kind: 'level' | 'freq'): number | null {
   for (const o of options) {
-    const want = kind === 'level' ? presetValues(o.id, 0) : presetValues(0, o.id);
+    const want = kind === 'level' ? LEVEL_VALUES[o.id] : freqValues(o.id);
     if (keys.every((k) => Math.abs(get(cfg, k) - want[k]) < 1e-6)) return o.id;
   }
   return null; // hand-tuned numbers
@@ -81,6 +82,13 @@ function Summary({ cfg, rewards }: { cfg: GameConfig; rewards: Rewards | null })
         A player who never crashes has <b>20 shawarmas after {mins(secondsFor(20, sh))}</b> (at {kmh(speedAt(secondsFor(20, sh), sp))} km/h) and{' '}
         <b>30 after {mins(secondsFor(30, sh))}</b> (at {kmh(speedAt(secondsFor(30, sh), sp))} km/h). The speed keeps climbing every second, so high scores get very hard.
       </li>
+      {get(cfg, 'powerups.gapBase') !== undefined && (
+        <li>
+          A power-up about every <b>{Math.round(get(cfg, 'powerups.gapBase') + get(cfg, 'powerups.gapJitter') / 2)} s</b>: jetpack ({get(cfg, 'powerups.jetpackS')} s),
+          spring shoes ({get(cfg, 'powerups.shoesS')} s), coin magnet ({get(cfg, 'powerups.magnetS')} s) or shield. Trams with a ramp can be ridden on the roof.
+          Power-ups help with dodging and coins; every shawarma still has to be caught on the road.
+        </li>
+      )}
       <li>
         At 30 the customer pays <b>₹{price - 30}</b> for a ₹{price} shawarma (it costs you ₹{cost} to make).
       </li>
@@ -94,9 +102,9 @@ export function RealPlayers({ stats }: { stats: ScoreStats | null }) {
   const max = Math.max(1, ...stats.buckets.map((b) => b.n));
   const verdict =
     stats.median > 30
-      ? { tone: 'bad', text: `Half the runs pass ${stats.median}. Too easy: choose Hard or "Less often".` }
+      ? { tone: 'bad', text: `Half the runs pass ${stats.median}. Too easy: choose a harder level or "Less often".` }
       : stats.p90 < 10
-        ? { tone: 'warn', text: 'Most runs end before 10 shawarmas. If customers find it too hard, choose Easy.' }
+        ? { tone: 'warn', text: 'Most runs end before 10 shawarmas. If customers find it too hard, choose an easier level (Very easy is the easiest).' }
         : { tone: 'ok', text: `Good: half the runs end before ${stats.median}, 9 in 10 before ${stats.p90}.` };
   return (
     <div className="real">
@@ -143,6 +151,23 @@ const LABELS: Record<string, string> = {
   'coins.perRow': 'Coins in a coin line',
   'coins.spacing': 'Space between coins (m)',
   'coins.dailyCap': 'Most coins a player can earn in a day',
+  'trains.chance': 'Share of trucks that are trams with a ramp (0-1)',
+  'trains.rampLen': 'Tram ramp length (m)',
+  'trains.len': 'Tram length (m)',
+  'trains.coinChance': 'Chance of coins on a tram roof (0-1)',
+  'powerups.firstAt': 'First power-up at (s)',
+  'powerups.gapBase': 'Time between power-ups (s)',
+  'powerups.gapJitter': 'Extra random time between power-ups (s)',
+  'powerups.lead': 'Power-up placement lead (0-1)',
+  'powerups.jetpackS': 'Jetpack lasts (s)',
+  'powerups.shoesS': 'Spring shoes last (s)',
+  'powerups.magnetS': 'Coin magnet lasts (s)',
+  'powerups.shieldS': 'Shield lasts (s, or until it saves you once)',
+  'powerups.wJetpack': 'How often a power-up is a jetpack (weight)',
+  'powerups.wShoes': 'How often a power-up is spring shoes (weight)',
+  'powerups.wMagnet': 'How often a power-up is a coin magnet (weight)',
+  'powerups.wShield': 'How often a power-up is a shield (weight)',
+  'powerups.trailSpacing': 'Space between sky coins on a jetpack flight (m)',
 };
 function flatten(o: any, prefix = ''): [string, number][] {
   return Object.entries(o).flatMap(([k, v]) =>
@@ -190,8 +215,8 @@ function Difficulty({ rewards }: { rewards: Rewards | null }) {
     }
     setSaving(false);
   };
-  const pickLevel = (id: number) => id !== curLevel && save(LEVEL_KEYS.map((k) => [k, presetValues(id, 0)[k]]), `Road: ${LEVELS.find((l) => l.id === id)!.name}`);
-  const pickFreq = (id: number) => id !== curFreq && save(FREQ_KEYS.map((k) => [k, presetValues(0, id)[k]]), `Shawarmas: ${FREQ.find((f) => f.id === id)!.name}`);
+  const pickLevel = (id: number) => id !== curLevel && save(LEVEL_KEYS.map((k) => [k, LEVEL_VALUES[id][k]]), `Road: ${LEVELS.find((l) => l.id === id)!.name}`);
+  const pickFreq = (id: number) => id !== curFreq && save(FREQ_KEYS.map((k) => [k, freqValues(id)[k]]), `Shawarmas: ${FREQ.find((f) => f.id === id)!.name}`);
   const saveField = (k: string, v: number) => {
     const raw = edit[k];
     if (raw === undefined) return;
@@ -210,7 +235,7 @@ function Difficulty({ rewards }: { rewards: Rewards | null }) {
       <p className="muted small">Tap a choice: it saves at once and every player gets it from their next run (a run already going keeps its rules).</p>
 
       <div className="choice-label">Road</div>
-      <div className="choices five">
+      <div className="choices four">
         {LEVELS.map((l) => (
           <button key={l.id} className={`choice ${curLevel === l.id ? 'on' : ''}`} disabled={saving} onClick={() => pickLevel(l.id)}>
             <span className="choice-name">{l.name}</span>

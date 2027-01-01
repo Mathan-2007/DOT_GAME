@@ -1,6 +1,7 @@
 // The "catch" moment (art pass 2). Shawarma: a burst of gold stars, an expanding ring and a
 // bright flash at the pickup; the HUD adds a golden screen glow and the counter pop.
-// Coin: a small spark. Everything is pooled and made once (Awake): nothing is created in a run.
+// Coin: a small spark. Power-up: a burst and ring in the power-up's colour. Shield breaking:
+// blue shards. Everything is pooled and made once (Awake): nothing is created in a run.
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -92,10 +93,37 @@ namespace DotBoard.Game.Art
             rings[i].position = at;
             rings[i].gameObject.SetActive(true);
             ringT[i] = 0;
+            ringTint[i] = Color.clear; // shawarma: the usual orange ring
+            ringBig[i] = 1;
             flash.position = at + Vector3.back * 0.3f;
             flash.gameObject.SetActive(true);
             flashT = 0;
         }
+
+        /// <summary>Power-up picked up: a big burst and a ring in its colour.</summary>
+        public void PlayPower(Vector3 at, Color c) => Burst(at, c, 36, 0.7f);
+
+        /// <summary>The shield took a hit: blue shards fly out (the bubble itself pops on the runner).</summary>
+        public void PlayShieldBreak(Vector3 at) => Burst(at, new Color(0.5f, 0.8f, 1f), 48, 0f);
+
+        void Burst(Vector3 at, Color c, int count, float ringScale)
+        {
+            var ep = new ParticleSystem.EmitParams { position = at, startColor = c, applyShapeToPosition = true };
+            stars.Emit(ep, count);
+            if (ringScale <= 0) return;
+            int i = nextRing++ % rings.Length;
+            rings[i].position = at;
+            rings[i].gameObject.SetActive(true);
+            ringT[i] = 0;
+            ringTint[i] = c;
+            ringBig[i] = ringScale;
+            flash.position = at + Vector3.back * 0.3f;
+            flash.gameObject.SetActive(true);
+            flashT = 0;
+        }
+
+        readonly Color[] ringTint = { Color.clear, Color.clear, Color.clear, Color.clear };
+        readonly float[] ringBig = { 1, 1, 1, 1 };
 
         void Update()
         {
@@ -107,9 +135,13 @@ namespace DotBoard.Game.Art
                 float t = ringT[i];
                 if (t >= 1) { ringT[i] = -1; rings[i].gameObject.SetActive(false); continue; }
                 float e = 1 - (1 - t) * (1 - t);
-                rings[i].localScale = new Vector3(0.6f + e * 3.2f, 0.6f + e * 3.2f, 0.4f);
-                var c = ringMats[i].color; c.a = 1 - t; ringMats[i].color = c;
-                if (ringMats[i].HasProperty("_EmissionColor")) ringMats[i].SetColor("_EmissionColor", ArtPalette.Orange * (2.2f * (1 - t)));
+                float sc = (0.6f + e * 3.2f) * ringBig[i];
+                rings[i].localScale = new Vector3(sc, sc, 0.4f);
+                var tint = ringTint[i].a > 0 ? ringTint[i] : ArtPalette.Orange;
+                var c = tint; c.a = 1 - t; ringMats[i].color = c;
+                if (ringMats[i].HasProperty("_BaseColor")) ringMats[i].SetColor("_BaseColor", c);
+                float glow = ringTint[i].a > 0 ? 1.2f : 2.2f; // coloured power-up rings glow less (bloom turns them white)
+                if (ringMats[i].HasProperty("_EmissionColor")) ringMats[i].SetColor("_EmissionColor", tint * (glow * (1 - t)));
             }
             if (flashT >= 0)
             {

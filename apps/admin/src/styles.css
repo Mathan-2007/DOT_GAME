@@ -214,7 +214,7 @@ button { font: inherit; color: inherit; }
 
 .choice-label { color: var(--gold); font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; font-size: 13px; margin: 18px 0 8px; }
 .choices { display: grid; gap: 10px; }
-.choices.five { grid-template-columns: repeat(5, 1fr); }
+.choices.four { grid-template-columns: repeat(4, 1fr); }
 .choices.three { grid-template-columns: repeat(3, 1fr); }
 .choice {
   display: flex; flex-direction: column; gap: 4px; text-align: left; cursor: pointer;
@@ -295,7 +295,7 @@ button { font: inherit; color: inherit; }
   .card { padding: 16px; }
   .small-tiles { grid-template-columns: repeat(3, 1fr); }
   .tiles { grid-template-columns: repeat(2, 1fr); }
-  .choices.five { grid-template-columns: repeat(2, 1fr); }
+  .choices.four { grid-template-columns: repeat(2, 1fr); }
   .choices.three { grid-template-columns: 1fr; }
   .real-head { flex-direction: column; align-items: flex-start; gap: 8px; }
   .cfg-row { flex-direction: column; align-items: stretch; }

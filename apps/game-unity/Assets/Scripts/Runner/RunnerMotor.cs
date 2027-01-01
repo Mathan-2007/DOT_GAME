@@ -20,6 +20,8 @@ namespace DotBoard.Runner
         public double Y;        // feet height above the track, metres
         public bool Airborne;
         public bool Rolling;
+        public bool Flying;     // jetpack
+        public double Floor;    // height of what is under the runner (road 0, ramp, roof)
         public int Lane;        // lane the runner is heading to (0, 1, 2)
 
         public static RunnerState Lerp(in RunnerState a, in RunnerState b, double k)
@@ -29,6 +31,7 @@ namespace DotBoard.Runner
             s.Z = a.Z + (b.Z - a.Z) * k;
             s.X = a.X + (b.X - a.X) * k;
             s.Y = a.Y + (b.Y - a.Y) * k;
+            s.Floor = a.Floor + (b.Floor - a.Floor) * k;
             return s;
         }
     }
@@ -45,9 +48,18 @@ namespace DotBoard.Runner
         public const double RollTime = 0.7;        // s
         public const double SlamSpeed = 18.0;      // m/s, roll pressed mid-air drops you fast
 
-        // Analytic jump: y(t) = v0 t - g t^2 / 2, apex exactly JumpHeight at JumpTime / 2.
+        // Spring shoes: a much higher, slightly longer jump (clears bar signs, reaches truck and tram roofs).
+        public const double HighJumpHeight = 3.9;  // m, apex
+        public const double HighJumpTime = 1.0;    // s
+        // Jetpack: cruise height above every obstacle, how fast it climbs there
+        public const double FlyHeight = 5.5;       // m
+        public const double FlyRise = 5.0;         // 1/s, exponential approach to FlyHeight
+
+        // Analytic jump: y(t) = base + v0 t - g t^2 / 2, apex exactly JumpHeight at JumpTime / 2.
         static readonly double JumpV0 = 4 * JumpHeight / JumpTime;
         static readonly double Gravity = 8 * JumpHeight / (JumpTime * JumpTime);
+        static readonly double HighV0 = 4 * HighJumpHeight / HighJumpTime;
+        static readonly double HighGravity = 8 * HighJumpHeight / (HighJumpTime * HighJumpTime);
 
         readonly GameConfig cfg;
 
@@ -64,6 +76,18 @@ namespace DotBoard.Runner
         public bool Rolling { get; private set; }
         public double Speed => Curves.SpeedAt(RunTime, cfg);
 
+        /// <summary>Jetpack flight: cruising at FlyHeight, no jumps or rolls.</summary>
+        public bool Flying { get; private set; }
+        /// <summary>Spring shoes on: the next jumps are high jumps.</summary>
+        public bool HighJump { get; set; }
+        /// <summary>The current (or last) jump was a high jump.</summary>
+        public bool InHighJump { get; private set; }
+        /// <summary>Height of what is under the runner after the last step (road 0, ramp, truck / tram roof).</summary>
+        public double Floor { get; private set; }
+        /// <summary>Tells the motor the floor height at (z, lane, feet height). Null = flat road (Floor 0).
+        /// RunSession supplies ramps and roofs from the level.</summary>
+        public Func<double, int, double, double> FloorProbe;
+
         // When each move last started (run seconds; -1 = never). Used for near-miss detection.
         public int PreviousLane { get; private set; } = 1;
         public double LastLaneChangeAt { get; private set; } = -1;
@@ -75,8 +99,8 @@ namespace DotBoard.Runner
 
         // lane change
         double laneFromX, laneT = LaneChangeTime;
-        // jump
-        double jumpT;
+        // jump / fall: y = jumpBase + v0 t - g t^2 / 2
+        double jumpT, jumpBase, jumpV0, jumpG;
         bool slamming, rollOnLand;
         // roll
         double rollLeft;
@@ -88,6 +112,8 @@ namespace DotBoard.Runner
             Steps = 0; Running = false;
             Lane = 1; X = LaneX[1]; laneFromX = X; laneT = LaneChangeTime;
             Y = 0; Airborne = false; jumpT = 0; slamming = false; rollOnLand = false;
+            jumpBase = 0; jumpV0 = JumpV0; jumpG = Gravity;
+            Flying = false; HighJump = false; InHighJump = false; Floor = 0;
             Rolling = false; rollLeft = 0;
             PreviousLane = 1; LastLaneChangeAt = LastJumpAt = LastRollAt = -1;
             Z = Curves.DistAt(0, cfg);
@@ -110,12 +136,15 @@ namespace DotBoard.Runner
                 case RunnerAction.Left: return ChangeLane(-1);
                 case RunnerAction.Right: return ChangeLane(+1);
                 case RunnerAction.Jump:
-                    if (Airborne) return false;    // no double jump
-                    Rolling = false; rollLeft = 0; // jump cancels a roll
+                    if (Airborne || Flying) return false; // no double jump, nothing to jump from in the air
+                    Rolling = false; rollLeft = 0;        // jump cancels a roll
                     Airborne = true; jumpT = 0; slamming = false; rollOnLand = false;
+                    InHighJump = HighJump;
+                    jumpBase = Y; jumpV0 = HighJump ? HighV0 : JumpV0; jumpG = HighJump ? HighGravity : Gravity;
                     LastJumpAt = RunTime;
                     return true;
                 case RunnerAction.Roll:
+                    if (Flying) return false;
                     if (Airborne) { if (slamming) return false; slamming = true; rollOnLand = true; LastRollAt = RunTime; return true; }
                     Rolling = true; rollLeft = RollTime; // rolling again restarts the timer
                     LastRollAt = RunTime;
@@ -136,6 +165,19 @@ namespace DotBoard.Runner
             return true;
         }
 
+        /// <summary>Jetpack on: climb to FlyHeight and cruise (cancels a roll or a jump).</summary>
+        public void StartFlight()
+        {
+            Flying = true; Airborne = true; Rolling = false; rollLeft = 0; slamming = false; rollOnLand = false; InHighJump = false;
+        }
+
+        /// <summary>Jetpack empty: glide down (gentler than a fall) and land on whatever is below.</summary>
+        public void EndFlight()
+        {
+            if (!Flying) return;
+            Flying = false; Airborne = true; jumpT = 0; jumpBase = Y; jumpV0 = 0; jumpG = Gravity * 0.55;
+        }
+
         /// <summary>Advance exactly one fixed step (1/60 s).</summary>
         public void Step()
         {
@@ -152,27 +194,42 @@ namespace DotBoard.Runner
             }
             else X = LaneX[Lane];
 
+            // what is under the runner here (road, ramp, roof)
+            Floor = FloorProbe != null ? FloorProbe(Z, LaneAtX, Y) : 0;
+
             // vertical
-            if (Airborne)
+            if (Flying)
+            {
+                Y += (FlyHeight - Y) * (1 - Math.Exp(-FlyRise * FixedDt));
+            }
+            else if (Airborne)
             {
                 if (slamming) Y -= SlamSpeed * FixedDt;
-                else { jumpT += FixedDt; Y = JumpV0 * jumpT - 0.5 * Gravity * jumpT * jumpT; }
-                if (Y <= 0)
+                else { jumpT += FixedDt; Y = jumpBase + jumpV0 * jumpT - 0.5 * jumpG * jumpT * jumpT; }
+                if (Y <= Floor)
                 {
-                    Y = 0; Airborne = false; slamming = false;
+                    Y = Floor; Airborne = false; slamming = false; InHighJump = false;
                     if (rollOnLand) { rollOnLand = false; Rolling = true; rollLeft = RollTime; }
                 }
             }
-            else if (Rolling)
+            else
             {
-                rollLeft -= FixedDt;
-                if (rollLeft <= 1e-9) { Rolling = false; rollLeft = 0; }
+                if (Floor > Y) Y = Floor;          // running up a ramp (or stepping onto a roof)
+                else if (Floor < Y - 1e-9)          // ran off a roof or a ramp side: fall
+                {
+                    Airborne = true; jumpT = 0; jumpBase = Y; jumpV0 = 0; jumpG = Gravity; slamming = false;
+                }
+                if (Rolling)
+                {
+                    rollLeft -= FixedDt;
+                    if (rollLeft <= 1e-9) { Rolling = false; rollLeft = 0; }
+                }
             }
         }
 
         public RunnerState State => new RunnerState
         {
-            Time = RunTime, Z = Z, X = X, Y = Y, Airborne = Airborne, Rolling = Rolling, Lane = Lane,
+            Time = RunTime, Z = Z, X = X, Y = Y, Airborne = Airborne, Rolling = Rolling, Flying = Flying, Floor = Floor, Lane = Lane,
         };
     }
 }

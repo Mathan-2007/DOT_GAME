@@ -39,6 +39,8 @@ public class TrackWindowTests
             Count(row, ref low, ref bar, ref truck, +1);
             PeakRows = Math.Max(PeakRows, Rows.Count);
             PeakLow = Math.Max(PeakLow, low); PeakBar = Math.Max(PeakBar, bar); PeakTruck = Math.Max(PeakTruck, truck);
+            for (int l = 0; l < 3; l++) if (row[l] == Obstacle.Train) train++;
+            PeakTrain = Math.Max(PeakTrain, train);
             rowMin = Math.Min(rowMin, index); MaxRowSpan = Math.Max(MaxRowSpan, index - Min(Rows, ref rowMin) + 1);
         }
         public void DespawnRow(int index)
@@ -46,7 +48,10 @@ public class TrackWindowTests
             Assert.IsTrue(Rows.Remove(index), "row despawned but not live");
             var r = RowData[index]; RowData.Remove(index);
             Count(r, ref low, ref bar, ref truck, -1);
+            for (int l = 0; l < 3; l++) if (r[l] == Obstacle.Train) train--;
         }
+        int train;
+        public int PeakTrain;
         public void SpawnCoin(in Item c)
         {
             Assert.IsTrue(Coins.Add(c.i)); Assert.AreEqual(SpawnedCoins++, c.i); Lead(c.z);
@@ -61,6 +66,12 @@ public class TrackWindowTests
             MaxShawSpan = Math.Max(MaxShawSpan, s.i - Min(Shaw, ref shawMin) + 1);
         }
         public void DespawnShawarma(int i) => Assert.IsTrue(Shaw.Remove(i));
+        public readonly HashSet<int> Powers = new HashSet<int>(), Air = new HashSet<int>();
+        public int PeakPowers, PeakAir;
+        public void SpawnPower(in PowerItem p) { Assert.IsTrue(Powers.Add(p.i)); Lead(p.z); PeakPowers = Math.Max(PeakPowers, Powers.Count); }
+        public void DespawnPower(int i) => Assert.IsTrue(Powers.Remove(i));
+        public void SpawnAirCoin(in Item c) { Assert.IsTrue(Air.Add(c.i)); Lead(c.z); PeakAir = Math.Max(PeakAir, Air.Count); }
+        public void DespawnAirCoin(int i) => Assert.IsTrue(Air.Remove(i));
 
         static int Min(HashSet<int> set, ref int cached)
         {
@@ -144,5 +155,24 @@ public class TrackWindowTests
             Assert.AreEqual(wa.Level.Rows[i].z, wb.Level.Rows[i].z);
             for (int l = 0; l < 3; l++) Assert.AreEqual(wa.Level.Rows[i][l], wb.Level.Rows[i][l]);
         }
+    }
+
+    [Test]
+    public void Whole_v3_runs_fit_the_pools([Values(1, 42, 2024, -5)] int seed)
+    {
+        var c = GameConfig.Default();
+        var v = Play(seed, 15 * 60, out var w, c);
+        Assert.LessOrEqual(v.PeakLow, TrackBudget.Low, "low barriers");
+        Assert.LessOrEqual(v.PeakBar, TrackBudget.Bar, "bar signs");
+        Assert.LessOrEqual(v.PeakTruck, TrackBudget.Truck, "trucks");
+        Assert.LessOrEqual(v.PeakTrain, TrackBudget.Train, "trams");
+        Assert.LessOrEqual(v.MaxRowSpan, TrackBudget.Rows, "row ring");
+        Assert.LessOrEqual(v.MaxCoinSpan, TrackBudget.Coins, "coin ring");
+        Assert.LessOrEqual(v.PeakPowers, TrackBudget.Powers, "power-up ring");
+        Assert.LessOrEqual(v.PeakAir, TrackBudget.AirCoins, "sky coin ring");
+        Assert.Greater(w.Level.Powers.Count, 20);
+        TestContext.WriteLine($"v3 seed {seed}: low {v.PeakLow} bar {v.PeakBar} truck {v.PeakTruck} tram {v.PeakTrain} rows {v.MaxRowSpan} coins {v.MaxCoinSpan} powers {v.PeakPowers} air {v.PeakAir}");
+        w.Clear();
+        Assert.AreEqual(0, v.Powers.Count); Assert.AreEqual(0, v.Air.Count);
     }
 }

@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using DotBoard.Game.Net;
 using DotBoard.Runner;
+using DotBoard.Sim;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -349,6 +350,33 @@ namespace DotBoard.Game.UI
         float flashT = -1;
         static Texture2D vignette;
         float toastUntil;
+        readonly VisualElement powersBox;
+        readonly VisualElement[] powerRow = new VisualElement[4], powerFill = new VisualElement[4];
+        readonly Label[] powerName = new Label[4];
+        readonly bool[] powerShown = new bool[4];
+
+        /// <summary>One row per active power-up: its colour, name and a bar that empties as it runs out
+        /// (blinks in the last 2 s). The shield row stays full until it saves you or times out.</summary>
+        public void BindPowers(RunSession s)
+        {
+            for (int k = 0; k < 4; k++)
+            {
+                var kind = (PowerKind)k;
+                bool on = s != null && (kind == PowerKind.Shield ? s.ShieldUp : s.PowerActive(kind));
+                if (on != powerShown[k])
+                {
+                    powerShown[k] = on;
+                    powerRow[k].style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+                    var row = powerRow[k];
+                    if (on) row.experimental.animation.Scale(1.15f, 90).OnCompleted(() => row.experimental.animation.Scale(1f, 140));
+                }
+                if (!on) continue;
+                float f = (float)s.PowerFraction(kind);
+                powerFill[k].style.width = Length.Percent(f * 100f);
+                bool blink = s.PowerLeft(kind) < 2.0 && Mathf.Repeat(Time.unscaledTime * 5f, 1f) < 0.45f;
+                powerRow[k].style.opacity = blink ? 0.35f : 1f;
+            }
+        }
 
         public HudScreen()
         {
@@ -373,6 +401,28 @@ namespace DotBoard.Game.UI
             flash.style.backgroundImage = new StyleBackground(Vignette());
             flash.style.opacity = 0;
             schedule.Execute(FadeFlash).Every(16);
+            Add(powersBox = Ui.Box("hud-powers"));
+            powersBox.pickingMode = PickingMode.Ignore;
+            for (int k = 0; k < 4; k++)
+            {
+                var kind = (PowerKind)k;
+                var pc = Art.StreetArt.PowerColor(kind);
+                var row = Ui.Box("hud-power");
+                row.pickingMode = PickingMode.Ignore;
+                var dot = Ui.Box("hud-power-dot");
+                dot.style.backgroundColor = pc;
+                var col = Ui.Box("hud-power-col");
+                powerName[k] = Ui.Text(Loc.T("hud.bar." + kind), "hud-power-name");
+                var track = Ui.Box("hud-power-track");
+                powerFill[k] = Ui.Box("hud-power-fill");
+                powerFill[k].style.backgroundColor = pc;
+                track.Add(powerFill[k]);
+                col.Add(powerName[k]); col.Add(track);
+                row.Add(dot); row.Add(col);
+                row.style.display = DisplayStyle.None;
+                powerRow[k] = row;
+                powersBox.Add(row);
+            }
             Add(toast = Ui.Text("", "toast"));
             toast.pickingMode = PickingMode.Ignore;
             Add(countdown = Ui.Text("", "countdown"));
@@ -410,7 +460,7 @@ namespace DotBoard.Game.UI
             return vignette;
         }
 
-        public void ResetRun() { lastShaw = lastCoins = -1; toast.text = ""; countdown.text = ""; popLayer.Clear(); Bind(0, 0, 0); }
+        public void ResetRun() { lastShaw = lastCoins = -1; toast.text = ""; countdown.text = ""; popLayer.Clear(); Bind(0, 0, 0); BindPowers(null); }
 
         public void Bind(int shaw, int coinCount, double meters)
         {

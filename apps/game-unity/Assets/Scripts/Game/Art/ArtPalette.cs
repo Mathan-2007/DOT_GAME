@@ -14,7 +14,9 @@ namespace DotBoard.Game.Art
             coin, shawarma, paper, blobShadow, steam,
             // art pass 2: bright running lanes, darker sides, real coin + shawarma, readable obstacles
             laneBed, gutter, seam, laneDash, kerbOrange, coinFace, tortilla, grill, chicken, lettuce, tomato, sauce,
-            chevron, chrome, tailLight, sparkle, glowSoft;
+            chevron, chrome, tailLight, sparkle, glowSoft,
+            // trams + power-ups
+            tramBody, tramCream, rampDeck, flame, springGreen, magnetRed, shieldBlue, jetMetal;
 
         // Brand colours (CLAUDE.md): slate #1C2530, orange #F26A21, gold #C9A15A
         public static readonly Color Slate = new Color32(0x1C, 0x25, 0x30, 0xFF);
@@ -79,6 +81,14 @@ namespace DotBoard.Game.Art
             Set(ref chrome, "Chrome", new Color(0.72f, 0.74f, 0.78f), 0.9f);
             Set(ref tailLight, "TailLight", new Color(0.9f, 0.1f, 0.08f), 0.4f, new Color(1f, 0.08f, 0.05f) * 2f);
             Set(ref paper, "Paper", new Color(0.97f, 0.95f, 0.9f), 0.2f, new Color(0.3f, 0.28f, 0.25f));
+            Set(ref tramBody, "TramBody", new Color(0.10f, 0.46f, 0.44f), 0.45f, new Color(0.01f, 0.06f, 0.06f));
+            Set(ref tramCream, "TramCream", new Color(0.94f, 0.88f, 0.74f), 0.35f, new Color(0.12f, 0.10f, 0.07f));
+            Set(ref rampDeck, "RampDeck", new Color(0.55f, 0.56f, 0.58f), 0.5f, new Color(0.04f, 0.04f, 0.05f));
+            Set(ref flame, "Flame", new Color(1f, 0.55f, 0.12f), 0.2f, new Color(1f, 0.45f, 0.08f) * 3f);
+            Set(ref springGreen, "SpringGreen", new Color(0.35f, 0.92f, 0.35f), 0.5f, new Color(0.15f, 0.7f, 0.15f) * 1.4f);
+            Set(ref magnetRed, "MagnetRed", new Color(0.92f, 0.14f, 0.16f), 0.55f, new Color(0.6f, 0.03f, 0.05f) * 0.8f);
+            Set(ref shieldBlue, "ShieldBlue", new Color(0.35f, 0.72f, 1f), 0.7f, new Color(0.2f, 0.55f, 1f) * 1.8f);
+            Set(ref jetMetal, "JetMetal", new Color(0.62f, 0.66f, 0.72f), 0.85f, new Color(0.05f, 0.06f, 0.08f));
             if (!blobShadow) blobShadow = Sprite("BlobShadow", SoftDot(64, 0.55f), new Color(0, 0, 0, 0.55f));
             if (!steam) steam = Sprite("Steam", SoftDot(32, 1f), new Color(1, 1, 1, 0.35f));
             if (!sparkle) sparkle = Sprite("Sparkle", Star(64), Color.white);
