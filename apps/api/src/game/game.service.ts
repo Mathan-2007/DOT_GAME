@@ -5,7 +5,7 @@ import { RunReport, validateRun } from '@dotboard/sim';
 import { DB, DB_TOKEN } from '../db/db.module';
 import { dailyEntries, runs, users, vouchers, weeklyCoins } from '../db/schema';
 import { Clock, istDay, istWeek, nextIstMidnight, weekEndsAt } from '../common/time';
-import { ConfigService, REWARDS, scoreReward } from './config.service';
+import { ConfigService, FeatureLevel, REWARDS, scoreReward } from './config.service';
 import { VouchersService } from '../vouchers/vouchers.service';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { AuditService } from '../common/audit.service';
@@ -29,7 +29,7 @@ export class GameService {
   }
 
   /** Spends a life immediately. Closing the app does not give it back. Admins play practice runs: no life used. */
-  async startRun(userId: string, features = false) {
+  async startRun(userId: string, features: FeatureLevel = 0) {
     const now = this.clock.now();
     const day = istDay(now);
     const cfg = await this.config.forRun(features);

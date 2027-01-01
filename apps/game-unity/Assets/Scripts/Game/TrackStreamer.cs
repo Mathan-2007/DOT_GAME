@@ -1,6 +1,9 @@
 // Streams the track around the runner: road chunks, obstacles, trams, coins, shawarmas,
 // power-ups and the jetpack's sky coin trail. Coins over a tram ramp or roof float at that
 // height; coins the magnet pulls in fly to the runner before they vanish.
+// Moving vehicles (config v4) are placed every frame where the rules say they are (RunSession.WorldNear
+// at the interpolated run time): trams drive at you with their headlights on (drawn from OncomingView
+// ahead, with a horn when one is coming down your lane), trucks drive away showing their tail.
 // TrackWindow (pure C#) decides WHAT is live; this class shows it with pooled objects.
 // All objects are created in Awake (before any run). Nothing is Instantiate()d during a run.
 //
@@ -9,6 +12,8 @@
 using DotBoard.Game.Art;
 using DotBoard.Runner;
 using DotBoard.Sim;
+using DotBoard.Game.Feel;
+using Motion = DotBoard.Sim.Motion;
 using UnityEngine;
 
 namespace DotBoard.Game
@@ -33,7 +38,7 @@ namespace DotBoard.Game
         public TrackWindow Window { get; private set; }
         public System.Action<Vector3, bool> PickedUp; // world position, isShawarma
 
-        Pool lows, bars, trucks, trains, coins, shawarmas, airCoins;
+        Pool lows, bars, trucks, trains, trams, coins, shawarmas, airCoins;
         readonly Pool[] powerPools = new Pool[4];
         PickupFx fx;
         readonly Transform[] chunkSlots = new Transform[TrackBudget.Chunks];
@@ -42,6 +47,12 @@ namespace DotBoard.Game
         // Ring buffers keyed by index % size. owner[] = which index holds the slot (-1 = empty).
         readonly GameObject[] rowObj = new GameObject[TrackBudget.Rows * 3];
         readonly int[] rowOwner = new int[TrackBudget.Rows];
+        readonly bool[] rowMoving = new bool[TrackBudget.Rows];
+        readonly double[] rowTm = new double[TrackBudget.Rows];     // run time the runner meets the row
+        readonly bool[] hornDone = new bool[TrackBudget.Rows * 3];
+        readonly double[] coinU = new double[TrackBudget.Coins];    // moving roof coins: speed, meeting z and time
+        readonly double[] coinZ = new double[TrackBudget.Coins];
+        readonly double[] coinTm = new double[TrackBudget.Coins];
         readonly GameObject[] coinObj = new GameObject[TrackBudget.Coins];
         readonly PickupParts[] coinParts = new PickupParts[TrackBudget.Coins];
         readonly PickupParts[] shawParts = new PickupParts[TrackBudget.Shawarmas];
@@ -92,6 +103,7 @@ namespace DotBoard.Game
             coins = new Pool("Coin", TrackBudget.Coins, transform, p => Make(coinPrefab, p) ?? StreetArt.Coin(p));
             shawarmas = new Pool("Shawarma", TrackBudget.Shawarmas, transform, p => Make(shawarmaPrefab, p) ?? StreetArt.Shawarma(p));
             trains = new Pool("Train", TrackBudget.Train, transform, p => StreetArt.Train(p, cfg));
+            trams = new Pool("TramMoving", TrackBudget.Tram, transform, p => StreetArt.Train(p, cfg, false));
             airCoins = new Pool("SkyCoin", TrackBudget.AirCoins, transform, p => Make(coinPrefab, p) ?? StreetArt.Coin(p));
             for (int k = 0; k < 4; k++)
             {
@@ -141,7 +153,16 @@ namespace DotBoard.Game
                     { var p = AirPos(e.Index); HideAirCoin(e.Index); if (p.HasValue) { fx.Play(p.Value, false); PickedUp?.Invoke(p.Value, false); } }
                     break;
                 case RunEventKind.Shawarma:
-                    { var p = ShawPos(e.Index); HideShawarma(e.Index); if (p.HasValue) { fx.Play(p.Value, true); PickedUp?.Invoke(p.Value, true); } }
+                    {
+                        var p = ShawPos(e.Index); HideShawarma(e.Index);
+                        if (p.HasValue)
+                        {
+                            bool sky = e.Index < Window.Level.Shawarmas.Count && Window.Level.Shawarmas[e.Index].sky;
+                            var at = sky ? p.Value + Vector3.forward * 2.5f : p.Value; // up in the air: burst a little ahead of the camera
+                            fx.Play(at, true, sky ? 0.45f : 1f);
+                            PickedUp?.Invoke(at, true);
+                        }
+                    }
                     break;
                 case RunEventKind.PowerUp:
                     { var p = PowPos(e.Index); HidePower(e.Index); fx.PlayPower(p ?? RunnerChest(), StreetArt.PowerColor(e.Power)); }
@@ -224,6 +245,7 @@ namespace DotBoard.Game
             if (Window == null || runner == null || runner.Motor == null) return;
             Window.Advance(runner.Motor.Z);
             PlaceChunks(runner.Visual.Z);
+            MoveVehicles();
             AnimatePickups();
             AnimateFlyers();
         }
@@ -319,8 +341,57 @@ namespace DotBoard.Game
 
         static Vector3 At(int lane, double z, double y = 0) => new Vector3((float)RunnerMotor.LaneX[lane], (float)y, (float)z);
 
-        /// <summary>Height of a tram ramp / roof or truck roof under (lane, z): coins there float on top.</summary>
-        double SurfaceAt(int lane, double z) => runner != null && runner.Session != null ? runner.Session.FloorAt(z, lane, 100) : 0;
+        /// <summary>Height of a parked tram's ramp / roof or truck roof under (lane, z): coins there float on top.</summary>
+        double SurfaceAt(int lane, double z) => runner != null && runner.Session != null ? runner.Session.StaticFloorAt(z, lane) : 0;
+
+        GameConfig Cfg => runner != null && runner.Session != null ? runner.Session.Config : GameConfig.Default();
+
+        /// <summary>Moving vehicles and the coins on their roofs: where they are at the interpolated run time.</summary>
+        void MoveVehicles()
+        {
+            var session = runner.Session;
+            if (session == null) return;
+            double t = runner.Visual.Time, rz = runner.Visual.Z, sp = runner.Motor.Speed;
+            int myLane = runner.Motor.LaneAtX;
+            float wobble = Time.time * 11f;
+            var rows = Window.Level.Rows;
+            for (int slot = 0; slot < TrackBudget.Rows; slot++)
+            {
+                if (rowOwner[slot] < 0 || !rowMoving[slot]) continue;
+                var row = rows[rowOwner[slot]];
+                for (int lane = 0; lane < 3; lane++)
+                {
+                    double u = row.Speed(lane);
+                    var go = rowObj[slot * 3 + lane];
+                    if (u == 0 || go == null) continue;
+                    double near = Motion.WorldZ(row.z, u, rowTm[slot], t);
+                    float bob = Mathf.Sin(wobble + lane * 1.7f + slot) * 0.018f; // a little suspension bounce
+                    if (row[lane] == Obstacle.Truck)
+                    {
+                        // driving away: turned round (tail lights toward the runner), pivot at its far end
+                        double len = Cfg.VehicleLen(Obstacle.Truck);
+                        go.transform.SetPositionAndRotation(At(lane, near + len, bob), Quaternion.Euler(0, 180, 0));
+                        continue;
+                    }
+                    bool visible = near - rz <= Motion.OncomingView;
+                    if (go.activeSelf != visible) go.SetActive(visible);
+                    go.transform.SetPositionAndRotation(At(lane, near, bob), Quaternion.identity);
+                    // horn when it comes down the runner's lane with ~1.6 s to go
+                    int h = slot * 3 + lane;
+                    if (!hornDone[h] && visible && lane == myLane && near > rz && (near - rz) / (sp + u) < 1.6 && runner.Mode == RunMode.Player)
+                    {
+                        hornDone[h] = true;
+                        AudioManager.Instance?.Play(Sfx.Horn, Random.Range(0.97f, 1.03f), 0.9f);
+                    }
+                }
+            }
+            for (int slot = 0; slot < TrackBudget.Coins; slot++)
+            {
+                if (coinOwner[slot] < 0 || coinU[slot] == 0 || coinObj[slot] == null) continue;
+                var p = coinObj[slot].transform.position;
+                coinObj[slot].transform.position = new Vector3(p.x, p.y, (float)Motion.WorldZ(coinZ[slot], coinU[slot], coinTm[slot], t));
+            }
+        }
 
         // ---- ITrackView ----
 
@@ -329,13 +400,17 @@ namespace DotBoard.Game
             int slot = index % TrackBudget.Rows;
             if (rowOwner[slot] != -1) { RingFull("Row"); return; }
             rowOwner[slot] = index;
+            rowMoving[slot] = row.Moving;
+            rowTm[slot] = row.Moving ? Curves.TimeAtDist(row.z, Cfg) : 0;
             for (int lane = 0; lane < 3; lane++)
             {
-                Pool pool = PoolFor(row[lane]);
+                hornDone[slot * 3 + lane] = false;
+                Pool pool = PoolFor(row[lane], row.Speed(lane));
                 var go = pool?.Get();
                 rowObj[slot * 3 + lane] = go;
                 if (go != null) go.transform.SetPositionAndRotation(At(lane, row.z), Quaternion.identity);
             }
+            if (row.Moving) MoveVehicles(); // in place before it is ever drawn
         }
 
         public void DespawnRow(int index)
@@ -349,11 +424,13 @@ namespace DotBoard.Game
                 var go = rowObj[slot * 3 + lane];
                 rowObj[slot * 3 + lane] = null;
                 if (go == null) continue;
-                PoolFor(row[lane])?.Release(go);
+                if (!go.activeSelf) go.SetActive(true); // an oncoming tram hidden beyond view: the pool expects it active
+                go.transform.rotation = Quaternion.identity;
+                PoolFor(row[lane], row.Speed(lane))?.Release(go);
             }
         }
 
-        Pool PoolFor(Obstacle o) => o switch { Obstacle.Low => lows, Obstacle.Bar => bars, Obstacle.Truck => trucks, Obstacle.Train => trains, _ => null };
+        Pool PoolFor(Obstacle o, double u) => o switch { Obstacle.Low => lows, Obstacle.Bar => bars, Obstacle.Truck => trucks, Obstacle.Train => u != 0 ? trams : trains, _ => null };
 
         public void SpawnCoin(in Item c)
         {
@@ -362,7 +439,9 @@ namespace DotBoard.Game
             var go = coins.Get();
             if (go == null) return;
             coinOwner[slot] = c.i; coinObj[slot] = go; coinParts[slot] = go.GetComponent<PickupParts>();
-            go.transform.SetPositionAndRotation(At(c.lane, c.z, SurfaceAt(c.lane, c.z)), Quaternion.identity);
+            coinU[slot] = c.u; coinZ[slot] = c.z; coinTm[slot] = c.u != 0 ? Curves.TimeAtDist(c.z, Cfg) : 0;
+            double y = c.u != 0 ? RunSession.RoofHeight : SurfaceAt(c.lane, c.z); // on a moving tram's roof: rides along with it
+            go.transform.SetPositionAndRotation(At(c.lane, c.z, y), Quaternion.identity);
         }
 
         public void DespawnCoin(int i) => HideCoin(i);
@@ -374,7 +453,8 @@ namespace DotBoard.Game
             var go = shawarmas.Get();
             if (go == null) return;
             shawOwner[slot] = s.i; shawObj[slot] = go; shawParts[slot] = go.GetComponent<PickupParts>();
-            go.transform.SetPositionAndRotation(At(s.lane, s.z), Quaternion.identity);
+            // the one at the end of a jetpack flight floats up at flying height, at the end of the sky trail
+            go.transform.SetPositionAndRotation(At(s.lane, s.z, s.sky ? RunnerMotor.FlyHeight - 0.6 : 0), Quaternion.identity);
         }
 
         public void DespawnShawarma(int i) => HideShawarma(i);
@@ -439,7 +519,7 @@ namespace DotBoard.Game
 
         public string Stats => Window == null ? "" :
             $"rows {Window.Level.Rows.Count} gen / {Window.LiveRows} live   " +
-            $"low {lows.Active}/{lows.Capacity} bar {bars.Active}/{bars.Capacity} truck {trucks.Active}/{trucks.Capacity} tram {trains.Active}/{trains.Capacity}   " +
+            $"low {lows.Active}/{lows.Capacity} bar {bars.Active}/{bars.Capacity} truck {trucks.Active}/{trucks.Capacity} tram {trains.Active}/{trains.Capacity} moving {trams.Active}/{trams.Capacity}   " +
             $"coin {coins.Active}/{coins.Capacity} sky {airCoins.Active}/{airCoins.Capacity} shawarma {shawarmas.Active}/{shawarmas.Capacity}";
     }
 }

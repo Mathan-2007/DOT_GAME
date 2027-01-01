@@ -1,6 +1,13 @@
 import {
   DEFAULT_CONFIG,
   LEGACY_CONFIG_V2,
+  LEGACY_CONFIG_V3,
+  stripMotion,
+  vehicleReach,
+  meetTime,
+  MOTION_DEFAULT,
+  WEAVES,
+  oncomingLead,
   Level,
   distAt,
   timeAtDist,
@@ -115,7 +122,7 @@ describe('trams and power-ups (config v3)', () => {
     expect(lv.powers.length).toBe(0);
     expect(lv.air.length).toBe(0);
     // same main random stream: every v3 row that has no tram matches the v2 kinds up to the first tram
-    const v3 = new Level(42).ensure(20000);
+    const v3 = new Level(42, LEGACY_CONFIG_V3).ensure(20000);
     const firstTrain = v3.rows.findIndex((r) => r.lanes.includes('train'));
     expect(firstTrain).toBeGreaterThan(0);
     expect(v3.rows.slice(0, firstTrain)).toEqual(lv.rows.slice(0, firstTrain));
@@ -132,7 +139,7 @@ describe('trams and power-ups (config v3)', () => {
     }
   });
   it('nothing is placed inside a tram, and the next row starts after it', () => {
-    const lv = new Level(8).ensure(distAt(900));
+    const lv = new Level(8, LEGACY_CONFIG_V3).ensure(distAt(900));
     for (let i = 0; i + 1 < lv.rows.length; i++) {
       const r = lv.rows[i];
       for (let l = 0; l < 3; l++) if (r.lanes[l] === 'train') expect(lv.rows[i + 1].z).toBeGreaterThan(r.z + obstacleLength('train', DEFAULT_CONFIG));
@@ -152,10 +159,10 @@ describe('trams and power-ups (config v3)', () => {
     for (const list of [lv.coins, lv.air, lv.powers, lv.shawarmas]) for (let i = 1; i < list.length; i++) expect(list[i].z).toBeGreaterThanOrEqual(list[i - 1].z);
   });
   it('accepts a perfect v3 run with power-ups and sky coins', () => {
-    const rep = perfectReport(9, 240_000);
+    const rep = perfectReport(9, 240_000, LEGACY_CONFIG_V3);
     expect(rep.powers!.length).toBeGreaterThan(5);
     expect(rep.air!.length).toBeGreaterThan(10);
-    const v = validateRun(9, rep, 241_000);
+    const v = validateRun(9, rep, 241_000, LEGACY_CONFIG_V3);
     expect(v.reasons).toEqual([]);
     expect(v.coins).toBe(rep.coins.length + rep.air!.length);
   });
@@ -206,5 +213,124 @@ describe('trams and power-ups (config v3)', () => {
     const st = stripFeatures(DEFAULT_CONFIG);
     expect(st.trains).toBeUndefined();
     expect(new Level(3, st).ensure(5000).rows).toEqual(new Level(3, LEGACY_CONFIG_V2).ensure(5000).rows);
+  });
+});
+
+describe('moving vehicles, landing strips and weaves (config v4)', () => {
+  const C = DEFAULT_CONFIG;
+  const m = C.motion!;
+  it('v3 tracks are unchanged by the v4 code', () => {
+    const a = new Level(31, LEGACY_CONFIG_V3).ensure(20000);
+    const b = new Level(31, stripMotion(C)).ensure(20000);
+    expect(b.rows).toEqual(a.rows);
+    expect(b.coins).toEqual(a.coins);
+    expect(b.shawarmas).toEqual(a.shawarmas);
+    expect(b.powers).toEqual(a.powers);
+    expect(a.rows.some((r) => r.speeds)).toBe(false);
+  });
+  it('makes oncoming trams, trucks driving away, weaves and a shawarma at the end of every flight', () => {
+    const lv = new Level(5).ensure(distAt(600));
+    const speeds = lv.rows.flatMap((r) => (r.speeds ?? []).map((u, l) => ({ u, k: r.lanes[l], t: timeAtDist(r.z) })));
+    const trams = speeds.filter((s) => s.u > 0);
+    const trucks = speeds.filter((s) => s.u < 0);
+    expect(trams.length).toBeGreaterThan(10);
+    expect(trucks.length).toBeGreaterThan(10);
+    for (const s of trams) {
+      expect(s.k).toBe('train');
+      expect(s.u).toBeGreaterThanOrEqual(m.tramSpeed);
+      expect(s.u).toBeLessThanOrEqual(m.tramSpeed + m.tramJitter);
+    }
+    for (const s of trucks) {
+      expect(s.k).toBe('truck');
+      expect(-s.u).toBeLessThanOrEqual(0.3 * speedAt(s.t) + 1e-9);
+    }
+    const jets = lv.powers.filter((p) => p.kind === 'jetpack');
+    expect(jets.length).toBeGreaterThan(2);
+    for (const j of jets) {
+      const tEnd = timeAtDist(j.z) + C.powerups!.jetpackS;
+      const sky = lv.shawarmas.find((s) => s.sky && Math.abs(timeAtDist(s.z) - (tEnd - 0.4)) < 1e-6);
+      expect(sky).toBeDefined();
+      const trail = lv.air.filter((a) => a.z < sky!.z);
+      expect(trail[trail.length - 1].lane).toBe(sky!.lane); // the trail leads straight to it
+    }
+    // weave rows: five coins in the lane pattern, each far enough apart to change lane
+    let weaves = 0;
+    for (let i = 0; i + 4 < lv.coins.length; i++) {
+      const five = lv.coins.slice(i, i + 5);
+      if (!WEAVES.some((p) => p.every((l, k) => five[k].lane === l))) continue;
+      const gap = timeAtDist(five[1].z) - timeAtDist(five[0].z);
+      if (gap < m.weaveGap - 0.01) continue;
+      weaves++;
+    }
+    expect(weaves).toBeGreaterThan(3);
+  });
+  it('the jetpack lands on empty road: no obstacle anywhere in the landing strip', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const lv = new Level(seed).ensure(distAt(900));
+      for (const j of lv.powers.filter((p) => p.kind === 'jetpack')) {
+        const tEnd = timeAtDist(j.z) + C.powerups!.jetpackS;
+        const a = distAt(tEnd - 0.5), b = distAt(tEnd + m.landClear);
+        for (const r of lv.rows)
+          for (let l = 0; l < 3; l++) {
+            if (!r.lanes[l]) continue;
+            const end = r.z + vehicleReach(r, l, C);
+            expect(end < a || r.z >= b).toBe(true);
+          }
+      }
+    }
+  });
+  it('an oncoming tram never drives through anything, and a truck driving away never drives into anything', () => {
+    for (const seed of [11, 12, 13, 14]) {
+      const lv = new Level(seed).ensure(distAt(900));
+      lv.rows.forEach((r, i) => {
+        for (let l = 0; l < 3; l++) {
+          const u = r.speeds ? r.speeds[l] : 0;
+          if (!u) continue;
+          const tm = timeAtDist(r.z), tv = timeAtDist(Math.max(0, r.z - 180));
+          if (u > 0) {
+            // everything it drives over while on screen: from its meeting point to where it was first drawn
+            const far = r.z + u * oncomingLead(tm, speedAt(tm), u, C) + C.trains!.len;
+            for (let k = i + 1; k < lv.rows.length && lv.rows[k].z < far; k++) expect(lv.rows[k].lanes[l]).toBeNull();
+            for (const it of [...lv.coins, ...lv.shawarmas, ...lv.powers])
+              if (it.lane === l && !it.u && !(it as any).sky && it.z > r.z && it.z < far) throw new Error(`item inside an oncoming tram's path at ${it.z}`);
+          } else {
+            const from = r.z + u * (tm - tv) - 1;
+            for (let k = i - 1; k >= 0 && lv.rows[k].z + 18 >= from; k--) expect(lv.rows[k].lanes[l]).toBeNull();
+          }
+          // the next row starts after the runner has passed it
+          if (lv.rows[i + 1]) expect(lv.rows[i + 1].z).toBeGreaterThan(r.z + vehicleReach(r, l, C));
+        }
+      });
+    }
+  });
+  it('coins on a moving tram roof meet the runner on the roof', () => {
+    const lv = new Level(5).ensure(distAt(900));
+    const moving = lv.coins.filter((c) => c.u);
+    expect(moving.length).toBeGreaterThan(0);
+    for (const c of moving) {
+      const row = lv.rows.find((r) => r.speeds && r.speeds[c.lane] === c.u && r.lanes[c.lane] === 'train' && c.z > r.z && c.z < r.z + vehicleReach(r, c.lane, C))!;
+      expect(row).toBeDefined();
+      // where the tram is when the runner reaches the coin: the coin is on its roof
+      const tc = timeAtDist(c.z);
+      const near = row.z + c.u! * (timeAtDist(row.z) - tc);
+      expect(c.z - near).toBeGreaterThan(1);
+      expect(c.z - near).toBeLessThan(C.trains!.len);
+    }
+  });
+  it('meetTime solves the meeting exactly', () => {
+    for (const [z, u, tm] of [[300, 8, 20], [900, -5, 50], [120, 0, 7]]) {
+      const t = meetTime(z, u, tm, C);
+      expect(distAt(t) - (z + u * (tm - t))).toBeCloseTo(0, 6);
+    }
+  });
+  it('item lists stay sorted; a perfect v4 run validates and an old app gets the v3 track', () => {
+    const lv = new Level(44).ensure(distAt(600));
+    for (const list of [lv.air, lv.powers, lv.shawarmas]) for (let i = 1; i < list.length; i++) expect(list[i].z).toBeGreaterThanOrEqual(list[i - 1].z);
+    for (let i = 1; i < lv.coins.length; i++) expect(lv.coins[i].z).toBeGreaterThan(lv.coins[i - 1].z - 2);
+    const rep = perfectReport(44, 400_000);
+    expect(rep.pickups.some((p) => lv.shawarmas[p.i]?.sky)).toBe(true);
+    expect(validateRun(44, rep, 401_000).reasons).toEqual([]);
+    expect(upgradeConfig({ ...LEGACY_CONFIG_V3, version: 31 }).motion).toEqual(MOTION_DEFAULT);
+    expect(stripFeatures(C).motion).toBeUndefined();
   });
 });

@@ -7,7 +7,7 @@ import { IntegrityService } from '../auth/integrity.service';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { VouchersService } from '../vouchers/vouchers.service';
 import { Clock, istDay, istWeek } from '../common/time';
-import { GAME_FEATURES } from './config.service';
+import { featureLevel } from './config.service';
 
 const Pick = z.object({ i: z.number().int().min(0), tMs: z.number().min(0), lane: z.number().int().min(0).max(2) });
 const EndRun = z.object({
@@ -36,8 +36,8 @@ export class GameController {
   @Post('runs/start')
   async start(@CurrentUser() u: AuthUser, @Headers('x-integrity-token') it?: string, @Headers('x-game-features') features?: string) {
     await this.integrity.check(it);
-    // trams + power-ups only for apps that know them (older apps get the same track without)
-    return this.game.startRun(u.id, (features ?? '').split(',').map((f) => f.trim()).includes(GAME_FEATURES));
+    // trams + power-ups, and moving vehicles, only for apps that know them (older apps get the same track without)
+    return this.game.startRun(u.id, featureLevel(features));
   }
 
   @Post('runs/:id/end')

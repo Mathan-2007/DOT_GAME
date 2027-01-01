@@ -88,7 +88,7 @@ namespace DotBoard.Game.Net
         public Awaitable<TodayDto> Today() => Send<TodayDto>("GET", "/v1/me/today");
         /// <summary>What this app can play: the server sends trams + power-ups only to apps that say so
         /// (older apps get the same track without them, so their runs still validate).</summary>
-        public const string GameFeatures = "powerups";
+        public const string GameFeatures = "powerups,moving"; // trams + power-ups (1.0.15), moving vehicles (1.0.16)
 
         public Awaitable<StartRunDto> StartRun() => Send<StartRunDto>("POST", "/v1/runs/start", new { });
         public Awaitable<EndRunDto> EndRun(string runId, RunReport report) => Send<EndRunDto>("POST", $"/v1/runs/{runId}/end", report);

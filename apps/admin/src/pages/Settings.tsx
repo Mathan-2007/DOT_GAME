@@ -18,10 +18,11 @@ const LEVELS = [
 ];
 /** Road numbers for each level. Speed rises in a straight line: start speed + a steady gain every second (gain 0). */
 const LEVEL_VALUES: Record<number, Record<string, number>> = {
-  0: { 'speed.base': 13, 'speed.gain': 0, 'speed.drift': 0.1, 'density.twoLaneBase': 0.1, 'density.twoLaneGain': 0.5, 'density.tripleGain': 0.35, 'density.rowGapBase': 1.25 },
-  1: { 'speed.base': 14, 'speed.gain': 0, 'speed.drift': 0.125, 'density.twoLaneBase': 0.1, 'density.twoLaneGain': 0.58, 'density.tripleGain': 0.43, 'density.rowGapBase': 1.17 },
-  2: { 'speed.base': 16, 'speed.gain': 0, 'speed.drift': 0.17, 'density.twoLaneBase': 0.2, 'density.twoLaneGain': 0.62, 'density.tripleGain': 0.55, 'density.rowGapBase': 1.08 },
-  3: { 'speed.base': 18, 'speed.gain': 0, 'speed.drift': 0.22, 'density.twoLaneBase': 0.3, 'density.twoLaneGain': 0.6, 'density.tripleGain': 0.68, 'density.rowGapBase': 1.0 },
+  // motion.*: share of trams that come at you and how fast, share of trucks driving away, and weave rows (a breather: fewer = harder)
+  0: { 'speed.base': 13, 'speed.gain': 0, 'speed.drift': 0.1, 'density.twoLaneBase': 0.1, 'density.twoLaneGain': 0.5, 'density.tripleGain': 0.35, 'density.rowGapBase': 1.25, 'motion.tramMove': 0.3, 'motion.tramSpeed': 5, 'motion.truckMove': 0.35, 'motion.weave': 0.14 },
+  1: { 'speed.base': 14, 'speed.gain': 0, 'speed.drift': 0.125, 'density.twoLaneBase': 0.1, 'density.twoLaneGain': 0.58, 'density.tripleGain': 0.43, 'density.rowGapBase': 1.17, 'motion.tramMove': 0.4, 'motion.tramSpeed': 6, 'motion.truckMove': 0.45, 'motion.weave': 0.12 },
+  2: { 'speed.base': 16, 'speed.gain': 0, 'speed.drift': 0.17, 'density.twoLaneBase': 0.2, 'density.twoLaneGain': 0.62, 'density.tripleGain': 0.55, 'density.rowGapBase': 1.08, 'motion.tramMove': 0.5, 'motion.tramSpeed': 7.5, 'motion.truckMove': 0.55, 'motion.weave': 0.1 },
+  3: { 'speed.base': 18, 'speed.gain': 0, 'speed.drift': 0.22, 'density.twoLaneBase': 0.3, 'density.twoLaneGain': 0.6, 'density.tripleGain': 0.68, 'density.rowGapBase': 1.0, 'motion.tramMove': 0.6, 'motion.tramSpeed': 9, 'motion.truckMove': 0.65, 'motion.weave': 0.08 },
 };
 const FREQ = [
   { id: -1, name: 'More often', note: 'Higher scores, bigger discounts' },
@@ -86,7 +87,13 @@ function Summary({ cfg, rewards }: { cfg: GameConfig; rewards: Rewards | null })
         <li>
           A power-up about every <b>{Math.round(get(cfg, 'powerups.gapBase') + get(cfg, 'powerups.gapJitter') / 2)} s</b>: jetpack ({get(cfg, 'powerups.jetpackS')} s),
           spring shoes ({get(cfg, 'powerups.shoesS')} s), coin magnet ({get(cfg, 'powerups.magnetS')} s) or shield. Trams with a ramp can be ridden on the roof.
-          Power-ups help with dodging and coins; every shawarma still has to be caught on the road.
+          {get(cfg, 'motion.tramMove') !== undefined && (
+            <>
+              {' '}About {Math.round(get(cfg, 'motion.tramMove') * 100)}% of trams drive toward the player and {Math.round(get(cfg, 'motion.truckMove') * 100)}% of trucks drive away
+              (app 1.0.16+).{get(cfg, 'motion.jetShawarma') > 0 ? ' Every jetpack flight ends with a shawarma.' : ''}
+            </>
+          )}
+          Power-ups help with dodging and coins; every shawarma still has to be caught by the player.
         </li>
       )}
       <li>
@@ -168,6 +175,16 @@ const LABELS: Record<string, string> = {
   'powerups.wMagnet': 'How often a power-up is a coin magnet (weight)',
   'powerups.wShield': 'How often a power-up is a shield (weight)',
   'powerups.trailSpacing': 'Space between sky coins on a jetpack flight (m)',
+  'motion.tramMove': 'Share of trams that drive toward the player (0-1)',
+  'motion.tramSpeed': 'Oncoming tram speed (m/s)',
+  'motion.tramJitter': 'Extra random oncoming tram speed (m/s)',
+  'motion.truckMove': 'Share of trucks that drive away from the player (0-1)',
+  'motion.truckSpeed': 'Truck driving speed (m/s)',
+  'motion.truckJitter': 'Extra random truck speed (m/s)',
+  'motion.landClear': 'Empty road after a jetpack flight (s)',
+  'motion.jetShawarma': 'Shawarma at the end of every jetpack flight (1 = yes, 0 = no)',
+  'motion.weave': 'Chance of a coin row that weaves across the lanes (0-1)',
+  'motion.weaveGap': 'Time between weave coins (s)',
 };
 function flatten(o: any, prefix = ''): [string, number][] {
   return Object.entries(o).flatMap(([k, v]) =>

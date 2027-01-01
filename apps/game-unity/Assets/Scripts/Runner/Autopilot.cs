@@ -98,20 +98,21 @@ namespace DotBoard.Runner
             return -1;
         }
 
-        /// <summary>A truck, or a tram you cannot take from its ramp, is in this lane within [from, to].
-        /// own = our current lane: a tram whose ramp is still ahead of us is a way up, not a wall.</summary>
+        /// <summary>A truck, or a tram you cannot take from its ramp, is in this lane within [from, to] (distances where
+        /// the runner meets it, so moving vehicles count exactly). own = our current lane: a parked tram whose ramp is
+        /// still ahead of us is a way up, not a wall. A moving tram has no ramp.</summary>
         static bool Blocked(List<Row> rows, int start, int lane, double from, double to, GameConfig cfg, bool own)
         {
             for (int i = start; i < rows.Count && rows[i].z <= to; i++)
             {
                 var r = rows[i];
                 var o = r[lane];
-                if (o == Obstacle.Truck) { if (r.z + cfg.density.truckLen >= from) return true; continue; }
-                if (o != Obstacle.Train) continue;
-                double end = r.z + cfg.ObstacleLength(Obstacle.Train);
+                if (o != Obstacle.Truck && o != Obstacle.Train) continue;
+                double end = r.z + Motion.Reach(r, lane, cfg);
                 if (end < from) continue;
-                if (own && cfg.trains != null && r.z + cfg.trains.rampLen >= from + 1) continue; // its ramp is ahead of (or under) us: run up it
-                if (!own && r.z >= to - 0.5) continue;      // only the ramp's foot is in range: fine to move over
+                bool ramp = o == Obstacle.Train && r.Speed(lane) == 0 && cfg.trains != null;
+                if (ramp && own && r.z + cfg.trains.rampLen >= from + 1) continue; // its ramp is ahead of (or under) us: run up it
+                if (ramp && !own && r.z >= to - 0.5) continue;                     // only the ramp's foot is in range: fine to move over
                 return true;
             }
             return false;

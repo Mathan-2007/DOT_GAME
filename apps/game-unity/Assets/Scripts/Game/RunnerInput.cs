@@ -17,7 +17,8 @@ namespace DotBoard.Game
 
         readonly Queue<RunnerAction> queue = new Queue<RunnerAction>(8);
         Vector2 swipeStart;
-        bool swipeActive, swipeFired;
+        bool swipeActive;
+        int lastDir = -1; // this touch's last swipe: 0 left, 1 right, 2 up, 3 down (-1 = none yet)
 
         /// <summary>Next queued action, or None.</summary>
         public RunnerAction Dequeue() => queue.Count > 0 ? queue.Dequeue() : RunnerAction.None;
@@ -42,22 +43,41 @@ namespace DotBoard.Game
             if (k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame) Push(RunnerAction.Roll);
         }
 
-        /// <summary>One action per swipe, fired as soon as the finger passes the threshold (no wait for release).</summary>
+        static readonly Vector2[] DirVec = { Vector2.left, Vector2.right, Vector2.up, Vector2.down };
+        static readonly RunnerAction[] DirAction = { RunnerAction.Left, RunnerAction.Right, RunnerAction.Jump, RunnerAction.Roll };
+
+        /// <summary>Fires as soon as the finger passes the threshold (no wait for release). One finger can chain
+        /// moves without lifting (left-right-left for a zigzag of coins): keeping on in the same direction never
+        /// fires twice, a clear turn (well past the threshold, mostly along the new direction) fires again.</summary>
         bool ReadPointer(UnityEngine.InputSystem.Controls.ButtonControl press, UnityEngine.InputSystem.Controls.Vector2Control pos)
         {
             if (press == null || pos == null) return false;
 
-            if (press.wasPressedThisFrame) { swipeStart = pos.ReadValue(); swipeActive = true; swipeFired = false; }
+            if (press.wasPressedThisFrame) { swipeStart = pos.ReadValue(); swipeActive = true; lastDir = -1; }
             if (!press.isPressed) { bool was = swipeActive; swipeActive = false; return was; }
-            if (!swipeActive || swipeFired) return true;
+            if (!swipeActive) return true;
 
-            Vector2 d = pos.ReadValue() - swipeStart;
+            Vector2 p = pos.ReadValue(), d = p - swipeStart;
             float min = Mathf.Min(Screen.width, Screen.height) * swipeThreshold;
+            if (lastDir >= 0)
+            {
+                // follow the finger while it keeps going the way it last swiped: the turn is measured from its far point
+                float along = Vector2.Dot(d, DirVec[lastDir]);
+                if (along > 0) { swipeStart += DirVec[lastDir] * along; d = p - swipeStart; }
+                min *= 1.2f;
+            }
             if (d.sqrMagnitude < min * min) return true;
 
-            swipeFired = true;
-            if (Mathf.Abs(d.x) > Mathf.Abs(d.y)) Push(d.x < 0 ? RunnerAction.Left : RunnerAction.Right);
-            else Push(d.y > 0 ? RunnerAction.Jump : RunnerAction.Roll); // screen y grows upward
+            bool horizontal = Mathf.Abs(d.x) > Mathf.Abs(d.y);
+            int dir = horizontal ? (d.x < 0 ? 0 : 1) : (d.y > 0 ? 2 : 3); // screen y grows upward
+            if (lastDir >= 0)
+            {
+                float major = horizontal ? Mathf.Abs(d.x) : Mathf.Abs(d.y), minor = horizontal ? Mathf.Abs(d.y) : Mathf.Abs(d.x);
+                if (dir == lastDir || major < 2f * minor) { swipeStart = p; return true; } // drift, not a new swipe
+            }
+            Push(DirAction[dir]);
+            lastDir = dir;
+            swipeStart = p;
             return true;
         }
     }

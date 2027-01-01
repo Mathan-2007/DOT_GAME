@@ -35,6 +35,19 @@ Where things are
 - `Plugins/Android` - Keystore-encrypted token storage, haptics, admin-panel WebView.
 - `Tools~/make_audio.py` - regenerates the placeholder sounds in `Resources/Audio`.
 
+Moving vehicles and movement feel (config v4, `Tests/EditMode/MovementTests`):
+- `Motion.WorldZ` puts a moving vehicle where the rules say it is at the (interpolated) run time;
+  TrackStreamer moves trams (drawn from `Motion.OncomingView`, horn ~1.6 s out) and trucks (turned
+  round, tail lights toward you) every frame. Rows show `TrackWindow.RowLead` earlier when vehicles move.
+- RunSession: body-footprint floor probe, real vehicle shapes (`CabTop` / `RoofHeight`), face met
+  below its top = crash, just below = climb (`LedgeAssist`, `AutoStep`), side entry = bounce back
+  (`Stumble`). Pickups reach `PickReach` sideways (logged in the item's lane).
+- RunnerMotor: `JumpBuffer` (a press just before landing jumps on landing), `CoyoteTime`, `ClimbTo`,
+  `BounceBack`. RunnerInput chains swipes in one touch (left-right-left).
+- Tests: every jump timing at 13 / 22 / 32 m/s onto parked, departing and oncoming vehicles never dies
+  at the top; zigzags collect every coin at 38 m/s; the jetpack lands on clear road and catches its
+  shawarma; `new Level(cfg, rows, coins)` builds a fixed track for exact scenarios.
+
 Trams and power-ups (config v3, `Tests/EditMode/PowerUpTests`):
 - `RunSession.FloorAt` gives the height under the runner (road 0, tram ramp, truck / tram roof
   at `RoofHeight` 3.1 m); `RunnerMotor` climbs it, lands on it and falls off its end. Below a

@@ -47,6 +47,8 @@ namespace DotBoard.Runner
         public const double JumpTime = 0.65;       // s, take-off to landing
         public const double RollTime = 0.7;        // s
         public const double SlamSpeed = 18.0;      // m/s, roll pressed mid-air drops you fast
+        public const double JumpBuffer = 0.15;     // s: a jump pressed this long before landing happens on landing
+        public const double CoyoteTime = 0.1;      // s: a jump still works this long after running off an edge
 
         // Spring shoes: a much higher, slightly longer jump (clears bar signs, reaches truck and tram roofs).
         public const double HighJumpHeight = 3.9;  // m, apex
@@ -93,6 +95,12 @@ namespace DotBoard.Runner
         public double LastLaneChangeAt { get; private set; } = -1;
         public double LastJumpAt { get; private set; } = -1;
         public double LastRollAt { get; private set; } = -1;
+        /// <summary>Climbs onto a roof or ledge (run seconds of the last one; -1 = never).</summary>
+        public double LastClimbAt { get; private set; } = -1;
+        /// <summary>How far the last climb lifted the runner (m): the view eases it in instead of popping.</summary>
+        public double LastClimbRise { get; private set; }
+        /// <summary>Bounced off the side of something (run seconds; -1 = never).</summary>
+        public double LastBounceAt { get; private set; } = -1;
 
         /// <summary>Lane whose centre is nearest the runner right now (what collisions and pickups use).</summary>
         public int LaneAtX => X < (LaneX[0] + LaneX[1]) / 2 ? 0 : X > (LaneX[1] + LaneX[2]) / 2 ? 2 : 1;
@@ -102,6 +110,7 @@ namespace DotBoard.Runner
         // jump / fall: y = jumpBase + v0 t - g t^2 / 2
         double jumpT, jumpBase, jumpV0, jumpG;
         bool slamming, rollOnLand;
+        double jumpBufferedUntil = -1, coyoteUntil = -1;
         // roll
         double rollLeft;
 
@@ -115,7 +124,8 @@ namespace DotBoard.Runner
             jumpBase = 0; jumpV0 = JumpV0; jumpG = Gravity;
             Flying = false; HighJump = false; InHighJump = false; Floor = 0;
             Rolling = false; rollLeft = 0;
-            PreviousLane = 1; LastLaneChangeAt = LastJumpAt = LastRollAt = -1;
+            PreviousLane = 1; LastLaneChangeAt = LastJumpAt = LastRollAt = LastClimbAt = LastBounceAt = -1; LastClimbRise = 0;
+            jumpBufferedUntil = coyoteUntil = -1;
             Z = Curves.DistAt(0, cfg);
         }
 
@@ -136,12 +146,15 @@ namespace DotBoard.Runner
                 case RunnerAction.Left: return ChangeLane(-1);
                 case RunnerAction.Right: return ChangeLane(+1);
                 case RunnerAction.Jump:
-                    if (Airborne || Flying) return false; // no double jump, nothing to jump from in the air
-                    Rolling = false; rollLeft = 0;        // jump cancels a roll
-                    Airborne = true; jumpT = 0; slamming = false; rollOnLand = false;
-                    InHighJump = HighJump;
-                    jumpBase = Y; jumpV0 = HighJump ? HighV0 : JumpV0; jumpG = HighJump ? HighGravity : Gravity;
-                    LastJumpAt = RunTime;
+                    if (Flying) return false;
+                    if (Airborne)
+                    {
+                        // just ran off an edge: still counts as a jump from it
+                        if (RunTime <= coyoteUntil && jumpV0 == 0 && !slamming) { StartJump(); return true; }
+                        jumpBufferedUntil = RunTime + JumpBuffer; // pressed a little early: jump the moment we land
+                        return false;
+                    }
+                    StartJump();
                     return true;
                 case RunnerAction.Roll:
                     if (Flying) return false;
@@ -151,6 +164,38 @@ namespace DotBoard.Runner
                     return true;
             }
             return false;
+        }
+
+        void StartJump()
+        {
+            Rolling = false; rollLeft = 0;        // jump cancels a roll
+            Airborne = true; jumpT = 0; slamming = false; rollOnLand = false;
+            InHighJump = HighJump;
+            jumpBase = Y; jumpV0 = HighJump ? HighV0 : JumpV0; jumpG = HighJump ? HighGravity : Gravity;
+            LastJumpAt = RunTime;
+            jumpBufferedUntil = coyoteUntil = -1;
+        }
+
+        /// <summary>Pull up onto a roof or ledge whose top is a little above the feet (a late jump that
+        /// only just reaches it, or the step from a truck's cab up to its cargo box). Lands on it.</summary>
+        public void ClimbTo(double top)
+        {
+            if (top <= Y) return;
+            LastClimbRise = top - Y;
+            Y = top; Floor = top;
+            Airborne = false; slamming = false; InHighJump = false; rollOnLand = false;
+            LastClimbAt = RunTime;
+        }
+
+        /// <summary>Ran into the side of something while changing lane: bounce back to the lane we came from.</summary>
+        public void BounceBack(int toLane)
+        {
+            if (toLane < 0 || toLane > 2) return;
+            PreviousLane = Lane;
+            Lane = toLane;
+            laneFromX = X;
+            laneT = 0;
+            LastBounceAt = RunTime;
         }
 
         bool ChangeLane(int dir)
@@ -210,6 +255,7 @@ namespace DotBoard.Runner
                 {
                     Y = Floor; Airborne = false; slamming = false; InHighJump = false;
                     if (rollOnLand) { rollOnLand = false; Rolling = true; rollLeft = RollTime; }
+                    else if (jumpBufferedUntil >= RunTime) StartJump(); // pressed just before landing
                 }
             }
             else
@@ -218,6 +264,7 @@ namespace DotBoard.Runner
                 else if (Floor < Y - 1e-9)          // ran off a roof or a ramp side: fall
                 {
                     Airborne = true; jumpT = 0; jumpBase = Y; jumpV0 = 0; jumpG = Gravity; slamming = false;
+                    coyoteUntil = RunTime + CoyoteTime;
                 }
                 if (Rolling)
                 {

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { desc, eq } from 'drizzle-orm';
-import { DEFAULT_CONFIG, GameConfig, LEGACY_CONFIG_V1, LEGACY_CONFIG_V2, mergeConfig, stripFeatures, upgradeConfig } from '@dotboard/sim';
+import { DEFAULT_CONFIG, GameConfig, LEGACY_CONFIG_V1, LEGACY_CONFIG_V2, LEGACY_CONFIG_V3, mergeConfig, stripFeatures, stripMotion, upgradeConfig } from '@dotboard/sim';
 import { DB, DB_TOKEN } from '../db/db.module';
 import { gameConfigs } from '../db/schema';
 
@@ -44,10 +44,23 @@ export function payFor(kind: string, reward: string, free: boolean): number | nu
  * not send `x-game-features: powerups` get the same config WITHOUT those sections, stored on the
  * run as the NEGATIVE version (-31 = version 31 stripped), so old phones build exactly the
  * track the server validates.
+ *
+ * Moving vehicles, landing strips and weaves (config v4 section `motion`) need the app after 1.0.15,
+ * which sends `x-game-features: powerups,moving`. App 1.0.15 (`powerups` only) gets trams + power-ups
+ * without `motion`, stored as version + MOTIONLESS (1000032 = version 32 without motion).
  */
 export const GAME_FEATURES = 'powerups';
+export const GAME_FEATURES_MOVING = 'moving';
+export const MOTIONLESS = 1_000_000;
 
-const hasFeatures = (c: GameConfig) => !!c.trains && !!c.powerups;
+/** What an app can play: 0 = neither (before 1.0.15), 1 = trams + power-ups (1.0.15), 2 = everything. */
+export type FeatureLevel = 0 | 1 | 2;
+export function featureLevel(header: string | undefined): FeatureLevel {
+  const list = (header ?? '').split(',').map((f) => f.trim());
+  return list.includes(GAME_FEATURES_MOVING) ? 2 : list.includes(GAME_FEATURES) ? 1 : 0;
+}
+
+const hasFeatures = (c: GameConfig) => !!c.trains && !!c.powerups && !!c.motion;
 
 @Injectable()
 export class ConfigService {
@@ -62,7 +75,7 @@ export class ConfigService {
     if (!hasFeatures(cfg)) {
       const next = upgradeConfig(cfg);
       next.version = cfg.version + 1;
-      await this.db.insert(gameConfigs).values({ version: next.version, data: next as any, createdBy: 'upgrade:v3' }).onConflictDoNothing();
+      await this.db.insert(gameConfigs).values({ version: next.version, data: next as any, createdBy: 'upgrade:v4' }).onConflictDoNothing();
       const [again] = await this.db.select().from(gameConfigs).orderBy(desc(gameConfigs.version)).limit(1);
       cfg = again.data as GameConfig;
     }
@@ -70,16 +83,26 @@ export class ConfigService {
     return cfg;
   }
 
-  /** The config a new run plays: the live one, minus trams / power-ups for apps that do not know them. */
-  async forRun(features: boolean): Promise<GameConfig> {
+  /** The config a new run plays: the live one, minus what the app does not know. */
+  async forRun(level: FeatureLevel): Promise<GameConfig> {
     const cfg = await this.current();
-    if (features) return cfg;
+    if (level === 2) return cfg;
+    if (level === 1) {
+      const still = stripMotion(cfg);
+      still.version = cfg.version + MOTIONLESS;
+      return still;
+    }
     const plain = stripFeatures(cfg);
     plain.version = -cfg.version;
     return plain;
   }
 
   async get(version: number): Promise<GameConfig> {
+    if (version >= MOTIONLESS) {
+      const still = stripMotion(await this.get(version - MOTIONLESS));
+      still.version = version;
+      return still;
+    }
     if (version < 0) {
       const plain = stripFeatures(await this.get(-version));
       plain.version = version;
@@ -93,6 +116,7 @@ export class ConfigService {
       return row.data as GameConfig;
     }
     if (version === DEFAULT_CONFIG.version) return DEFAULT_CONFIG;
+    if (version === 3) return LEGACY_CONFIG_V3;
     if (version === 2) return LEGACY_CONFIG_V2;
     if (version === 1) return LEGACY_CONFIG_V1;
     throw new Error('unknown config version ' + version);

@@ -429,3 +429,24 @@ write("power_end", reverb(pe, 0.8, 0.2), peak=0.6)
 sec = 0.3
 land = np.sin(sweep_phase(160, 60, sec)) * expdec(sec, 0.05) + 0.3 * sum(np.sin(2 * np.pi * fr * T(sec)) * np.exp(-T(sec) / 0.05) for fr in (420, 910, 1530))
 write("land", reverb(land, 0.5, 0.1), peak=0.7)
+
+# Oncoming tram: a two-tone street-tram horn with a bell ding, so you hear it coming.
+sec = 0.9
+tt = T(sec)
+env = adsr(int(sec * SR), 0.02, 0.08, 0.8, 0.25)
+horn = sum(svf(np.sign(np.sin(2 * np.pi * f * tt)) * 0.5, 1800, 0.9, "lp") for f in (349.2, 440.0)) * env
+horn = place(horn, fm_bell(note(93), 0.5, 0.25, ratio=3.0, index=1.6), 0.0, 0.5)
+write("horn", reverb(horn, 1.4, 0.3), peak=0.7)
+
+# Bumping the side of a vehicle: a dull thump and a shoe scuff.
+sec = 0.35
+tt = T(sec)
+thump = np.sin(sweep_phase(120, 55, sec)) * expdec(sec, 0.06)
+scuff = svf(noise(sec), np.linspace(2500, 700, int(sec * SR)), 1.2, "bp") * expdec(sec, 0.09, 0.004)
+write("stumble", reverb(thump + 0.6 * scuff, 0.4, 0.1), peak=0.75)
+
+# Pulling up onto a roof: a short rising whoosh with a light tap.
+sec = 0.3
+whoosh = svf(noise(sec), np.linspace(700, 3200, int(sec * SR)), 1.5, "bp") * adsr(int(sec * SR), 0.03, 0.08, 0.5, 0.12)
+tap = np.sin(sweep_phase(300, 140, 0.12)) * expdec(0.12, 0.03)
+write("climb", reverb(place(whoosh, tap, 0.16, 0.8), 0.5, 0.12), peak=0.6)

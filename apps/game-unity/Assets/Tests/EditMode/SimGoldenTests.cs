@@ -63,6 +63,18 @@ public class SimGoldenTests
         Assert.AreEqual((double)p["shieldS"], c.powerups.shieldS);
         Assert.AreEqual((double)p["wMagnet"], c.powerups.wMagnet);
         Assert.AreEqual((double)p["trailSpacing"], c.powerups.trailSpacing);
+        var m = g["motion"];
+        Assert.AreEqual((double)m["tramMove"], c.motion.tramMove);
+        Assert.AreEqual((double)m["tramSpeed"], c.motion.tramSpeed);
+        Assert.AreEqual((double)m["tramJitter"], c.motion.tramJitter);
+        Assert.AreEqual((double)m["truckMove"], c.motion.truckMove);
+        Assert.AreEqual((double)m["truckSpeed"], c.motion.truckSpeed);
+        Assert.AreEqual((double)m["truckJitter"], c.motion.truckJitter);
+        Assert.AreEqual((double)m["landClear"], c.motion.landClear);
+        Assert.AreEqual((double)m["jetShawarma"], c.motion.jetShawarma);
+        Assert.AreEqual((double)m["weave"], c.motion.weave);
+        Assert.AreEqual((double)m["weaveGap"], c.motion.weaveGap);
+        Assert.IsNull(Golden()["v3Config"].ToObject<GameConfig>().motion, "a v3 config has nothing moving");
         // the server's JSON deserialises into the same thing
         var fromJson = g.ToObject<GameConfig>();
         Assert.AreEqual(c.powerups.jetpackS, fromJson.powerups.jetpackS);
@@ -87,18 +99,23 @@ public class SimGoldenTests
             Assert.AreEqual((double)rows[i]["z"], level.Rows[i].z, 1e-6, $"row {i} z");
             var lanes = (JArray)rows[i]["lanes"];
             for (int k = 0; k < 3; k++) Assert.AreEqual(Parse(lanes[k]), level.Rows[i][k], $"row {i} lane {k}");
+            var sp = rows[i]["speeds"] as JArray;
+            Assert.AreEqual(sp != null, level.Rows[i].Moving, $"row {i} moving");
+            for (int k = 0; k < 3; k++) Assert.AreEqual(sp != null ? (double)sp[k] : 0.0, level.Rows[i].Speed(k), 1e-9, $"row {i} speed {k}");
         }
         var sh = (JArray)lv["shawarmas"];
         for (int i = 0; i < sh.Count; i++)
         {
             Assert.AreEqual((int)sh[i]["lane"], level.Shawarmas[i].lane, $"shawarma {i} lane");
             Assert.AreEqual((double)sh[i]["z"], level.Shawarmas[i].z, 1e-6, $"shawarma {i} z");
+            Assert.AreEqual(sh[i]["sky"] != null && (bool)sh[i]["sky"], level.Shawarmas[i].sky, $"shawarma {i} sky");
         }
         var co = (JArray)lv["coins"];
         for (int i = 0; i < co.Count; i++)
         {
             Assert.AreEqual((double)co[i]["z"], level.Coins[i].z, 1e-6, $"coin {i} z");
             Assert.AreEqual((int)co[i]["lane"], level.Coins[i].lane, $"coin {i} lane");
+            Assert.AreEqual(co[i]["u"] != null ? (double)co[i]["u"] : 0.0, level.Coins[i].u, 1e-9, $"coin {i} u");
         }
         if (lv["powers"] is JArray pw)
         {
@@ -119,6 +136,15 @@ public class SimGoldenTests
                 Assert.AreEqual((int)air[i]["lane"], level.Air[i].lane, $"air {i} lane");
             }
         }
+    }
+
+    [Test]
+    public void V3_level_matches_typescript()
+    {
+        var c = Golden()["v3Config"].ToObject<GameConfig>();
+        Assert.IsNotNull(c.trains);
+        Assert.IsNull(c.motion);
+        foreach (var lv in Golden()["v3Levels"]) CheckLevel(lv, c);
     }
 
     [Test]

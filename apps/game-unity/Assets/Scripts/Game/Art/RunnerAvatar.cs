@@ -4,6 +4,8 @@
 // Power-ups show on him: jetpack on the back (flames, superhero flying pose), glowing spring
 // shoes (a front flip on every high jump), a magnet held up high, a shield bubble around him.
 // Each one blinks during its last 2 seconds so the player knows it is about to run out.
+// Accents: a pull-up when climbing onto a roof (eased, never a pop), a squash on every landing, and a
+// wobble with flailing arms when bouncing off the side of a vehicle.
 using DotBoard.Runner;
 using DotBoard.Sim;
 using UnityEngine;
@@ -25,6 +27,8 @@ namespace DotBoard.Game.Art
         ParticleSystem flameL, flameR;
         Material bubbleMat;
         float bubblePop = -1, pickupPunch = -1, flyBlend, flyVel;
+        float climbT = -1, climbRise, landT = -1, stumbleT = -1, stumbleDir = 1;
+        bool wasAirborne;
 
         void Awake()
         {
@@ -32,13 +36,15 @@ namespace DotBoard.Game.Art
             Build();
             if (runner != null)
             {
-                runner.RunStarted += _ => { crashT = -1; rollSpin = 0; };
-                runner.Revived += _ => { crashT = -1; rollSpin = 0; };
+                runner.RunStarted += _ => { crashT = -1; rollSpin = 0; climbT = landT = stumbleT = -1; };
+                runner.Revived += _ => { crashT = -1; rollSpin = 0; climbT = landT = stumbleT = -1; };
                 runner.RunEvent += e =>
                 {
                     if (e.Kind == RunEventKind.Crash && e.Crash != CrashKind.None && e.Crash != CrashKind.TimeUp) crashT = 0;
                     else if (e.Kind == RunEventKind.ShieldSave) bubblePop = 0;   // the bubble bursts
                     else if (e.Kind == RunEventKind.PowerUp) pickupPunch = 0;    // a quick "power up!" stretch
+                    else if (e.Kind == RunEventKind.Climb && runner.Motor != null) { climbT = 0; climbRise = (float)runner.Motor.LastClimbRise; }
+                    else if (e.Kind == RunEventKind.Stumble && runner.Motor != null) { stumbleT = 0; stumbleDir = e.Lane < runner.Motor.Lane ? 1f : -1f; }
                 };
             }
         }
@@ -373,8 +379,43 @@ namespace DotBoard.Game.Art
                 Pose(swing * 46f, -swing * 46f, -swing * 50f, swing * 50f, Mathf.Sin(phase * 2) * 2f, -1, 80f);
                 body.localScale = new Vector3(1, punch, 1);
             }
+            Accents(s, dt);
             // magnet: held up high in front, whatever the legs are doing
             if (magnet.activeSelf && !s.Rolling) { armR.localRotation = Quaternion.Euler(-150f, 0, 10f); elbowR.localRotation = Quaternion.Euler(-10f, 0, 0); }
+        }
+
+        /// <summary>Short moves layered over the current pose: pull-up, landing squash, side-bump wobble.</summary>
+        void Accents(in RunnerState s, float dt)
+        {
+            if (wasAirborne && !s.Airborne && !s.Flying && climbT < 0) landT = 0;
+            wasAirborne = s.Airborne;
+            if (climbT >= 0)
+            {
+                // the rules put the feet on the roof at once; the body catches up over 0.18 s with a mantle pose
+                climbT += dt / 0.18f;
+                float k = Mathf.Clamp01(climbT), e = 1f - (1f - k) * (1f - k);
+                body.localPosition += Vector3.up * (-climbRise * (1f - e));
+                if (k < 0.75f) Pose(-75f, -15f, -150f, -140f, 0, 105f, 35f);
+                if (climbT >= 1) { climbT = -1; landT = 0; }
+            }
+            if (landT >= 0)
+            {
+                landT += dt / 0.2f;
+                float sq = Mathf.Sin(Mathf.Clamp01(landT) * Mathf.PI) * 0.14f;
+                body.localScale = new Vector3(1f + sq * 0.5f, body.localScale.y * (1f - sq), 1f + sq * 0.5f);
+                kneeL.localRotation = Quaternion.Euler(30f + sq * 250f, 0, 0);
+                kneeR.localRotation = Quaternion.Euler(30f + sq * 250f, 0, 0);
+                if (landT >= 1) landT = -1;
+            }
+            if (stumbleT >= 0)
+            {
+                stumbleT += dt / 0.4f;
+                float k = Mathf.Clamp01(stumbleT), w = Mathf.Sin(k * Mathf.PI);
+                body.localRotation *= Quaternion.Euler(-8f * w, 0, stumbleDir * 24f * w * Mathf.Cos(k * Mathf.PI * 1.5f));
+                armL.localRotation = Quaternion.Euler(-110f * w, 0, -50f * w);
+                armR.localRotation = Quaternion.Euler(-90f * w, 0, 50f * w);
+                if (stumbleT >= 1) stumbleT = -1;
+            }
         }
 
         /// <summary>Standing on the menu: breathing, a little sway, a wave now and then.</summary>

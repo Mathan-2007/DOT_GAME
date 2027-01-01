@@ -167,7 +167,7 @@ public class PowerUpTests
     }
 
     [Test]
-    public void Moving_into_the_side_of_a_tram_crashes()
+    public void Moving_into_the_side_of_a_tram_bounces_back()
     {
         var c = GameConfig.Default();
         // a tram in lane 0 and nothing in lane 1 for that row: step left while alongside its body
@@ -187,8 +187,8 @@ public class PowerUpTests
             if (!moved && s.Motor.Z >= mid) { s.Apply(RunnerAction.Left); moved = true; }
             s.Step(); s.Events.Clear();
         }
-        Assert.AreEqual(row, s.CrashRow);
-        Assert.AreEqual(CrashKind.Train, s.Crash);
+        Assert.AreNotEqual(row, s.CrashRow, "its side is a stumble, not a crash");
+        Assert.GreaterOrEqual(s.Stumbles, 1);
     }
 
     [Test]
@@ -355,15 +355,16 @@ public class PowerUpTests
         var c = GameConfig.Default();
         double[][] v =
         {
-            //        base  drift  twoBase twoGain triple rowGap
-            new[] { 13.0, 0.10,  0.10,   0.50,   0.35,  1.25 }, // Very easy (the old Normal)
-            new[] { 14.0, 0.125, 0.10,   0.58,   0.43,  1.17 }, // Medium (the old Hard)
-            new[] { 16.0, 0.17,  0.20,   0.62,   0.55,  1.08 }, // Hard
-            new[] { 18.0, 0.22,  0.30,   0.60,   0.68,  1.00 }, // Very hard
+            //        base  drift  twoBase twoGain triple rowGap  tramMove tramSpeed truckMove weave
+            new[] { 13.0, 0.10,  0.10,   0.50,   0.35,  1.25,  0.3,     5.0,      0.35,     0.14 }, // Very easy (the old Normal)
+            new[] { 14.0, 0.125, 0.10,   0.58,   0.43,  1.17,  0.4,     6.0,      0.45,     0.12 }, // Medium (the old Hard)
+            new[] { 16.0, 0.17,  0.20,   0.62,   0.55,  1.08,  0.5,     7.5,      0.55,     0.10 }, // Hard
+            new[] { 18.0, 0.22,  0.30,   0.60,   0.68,  1.00,  0.6,     9.0,      0.65,     0.08 }, // Very hard
         };
         var p = v[level];
         c.speed.@base = p[0]; c.speed.gain = 0; c.speed.drift = p[1];
         c.density.twoLaneBase = p[2]; c.density.twoLaneGain = p[3]; c.density.tripleGain = p[4]; c.density.rowGapBase = p[5];
+        c.motion.tramMove = p[6]; c.motion.tramSpeed = p[7]; c.motion.truckMove = p[8]; c.motion.weave = p[9];
         return c;
     }
 
@@ -401,6 +402,10 @@ public class PowerUpTests
                 Assert.Greater(b.density.tripleGain * db + 1e-9, a.density.tripleGain * da, n + "more fully blocked rows at " + t + " s");
                 Assert.Less(b.density.rowGapBase - b.density.rowGapGain * db, a.density.rowGapBase - a.density.rowGapGain * da, n + "rows closer together at " + t + " s");
             }
+            Assert.Greater(b.motion.tramMove, a.motion.tramMove, n + "more trams coming at you");
+            Assert.Greater(b.motion.tramSpeed, a.motion.tramSpeed, n + "faster trams");
+            Assert.Greater(b.motion.truckMove, a.motion.truckMove, n + "more trucks driving away");
+            Assert.Less(b.motion.weave, a.motion.weave, n + "fewer breathers (weave rows)");
         }
     }
 

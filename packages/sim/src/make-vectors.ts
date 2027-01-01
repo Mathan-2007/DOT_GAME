@@ -5,7 +5,7 @@
  */
 import { writeFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
-import { DEFAULT_CONFIG, LEGACY_CONFIG_V2, Level, rng, timeAtDist, speedAt, distAt } from './index';
+import { DEFAULT_CONFIG, LEGACY_CONFIG_V2, LEGACY_CONFIG_V3, Level, rng, timeAtDist, speedAt, distAt } from './index';
 
 const out = {
   config: DEFAULT_CONFIG,
@@ -18,12 +18,18 @@ const out = {
     const lv = new Level(seed).ensure(6000);
     return {
       seed,
-      rows: lv.rows.slice(0, 120),
-      shawarmas: lv.shawarmas.slice(0, 30),
-      coins: lv.coins.slice(0, 120),
+      rows: lv.rows.slice(0, 160),
+      shawarmas: lv.shawarmas.slice(0, 40),
+      coins: lv.coins.slice(0, 200),
       powers: lv.powers.slice(0, 12),
       air: lv.air.slice(0, 80),
     };
+  }),
+  // config v3 (trams + power-ups, nothing moves): app 1.0.15 and its runs
+  v3Config: LEGACY_CONFIG_V3,
+  v3Levels: [1, 42].map((seed) => {
+    const lv = new Level(seed, LEGACY_CONFIG_V3).ensure(6000);
+    return { seed, rows: lv.rows.slice(0, 120), shawarmas: lv.shawarmas.slice(0, 30), coins: lv.coins.slice(0, 120), powers: lv.powers.slice(0, 12), air: lv.air.slice(0, 80) };
   }),
   // config v2 (no trams, no power-ups): old runs and old app versions still use it
   legacyConfig: LEGACY_CONFIG_V2,

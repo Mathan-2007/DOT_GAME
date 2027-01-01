@@ -79,7 +79,8 @@ namespace DotBoard.Game.Art
             return ps;
         }
 
-        public void Play(Vector3 at, bool shawarma)
+        /// <param name="ringScale">smaller ring (the shawarma at the end of a flight is caught right in front of the raised camera)</param>
+        public void Play(Vector3 at, bool shawarma, float ringScale = 1f)
         {
             if (!shawarma)
             {
@@ -94,7 +95,7 @@ namespace DotBoard.Game.Art
             rings[i].gameObject.SetActive(true);
             ringT[i] = 0;
             ringTint[i] = Color.clear; // shawarma: the usual orange ring
-            ringBig[i] = 1;
+            ringBig[i] = ringScale;
             flash.position = at + Vector3.back * 0.3f;
             flash.gameObject.SetActive(true);
             flashT = 0;

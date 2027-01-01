@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace DotBoard.Game.Feel
 {
-    public enum Sfx { Tap, LaneWhoosh, Jump, Roll, Coin, Shawarma, Crash, RunStart, VoucherWin, HeartLost, PowerUp, Jetpack, Spring, Magnet, ShieldOn, ShieldBreak, PowerEnd, Land }
+    public enum Sfx { Tap, LaneWhoosh, Jump, Roll, Coin, Shawarma, Crash, RunStart, VoucherWin, HeartLost, PowerUp, Jetpack, Spring, Magnet, ShieldOn, ShieldBreak, PowerEnd, Land, Horn, Stumble, Climb }
 
     public sealed class AudioManager : MonoBehaviour
     {
@@ -29,7 +29,7 @@ namespace DotBoard.Game.Feel
         }
 
         static readonly string[] Files = { "tap", "lane_whoosh", "jump", "roll", "coin", "shawarma", "crash", "run_start", "voucher_win", "heart_lost",
-            "powerup", "jetpack", "spring", "magnet", "shield_on", "shield_break", "power_end", "land" };
+            "powerup", "jetpack", "spring", "magnet", "shield_on", "shield_break", "power_end", "land", "horn", "stumble", "climb" };
         readonly AudioClip[] clips = new AudioClip[Files.Length];
         readonly List<AudioSource> pool = new List<AudioSource>();
         AudioSource music, thrust;
@@ -123,6 +123,8 @@ namespace DotBoard.Game.Feel
                 case RunEventKind.PowerEnd: Play(Sfx.PowerEnd, 1f, 0.7f); break;
                 case RunEventKind.ShieldSave: Play(Sfx.ShieldBreak); break;
                 case RunEventKind.Land: Play(Sfx.Land, Random.Range(0.95f, 1.05f), 0.7f); break;
+                case RunEventKind.Climb: Play(Sfx.Climb, Random.Range(0.95f, 1.08f), 0.8f); break;
+                case RunEventKind.Stumble: Play(Sfx.Stumble, Random.Range(0.92f, 1.05f), 1f); break;
                 case RunEventKind.Roll: Play(Sfx.Roll, 1f, 0.8f); break;
                 case RunEventKind.LaneChange: Play(Sfx.LaneWhoosh, Random.Range(0.95f, 1.08f), 0.6f); break;
                 case RunEventKind.EdgeBump: Play(Sfx.Tap, 0.7f, 0.8f); break;

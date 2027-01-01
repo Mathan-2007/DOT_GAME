@@ -381,6 +381,10 @@ namespace DotBoard.Game
                     Haptics.Medium();
                     Rig()?.Kick(e.Power == PowerKind.Jetpack ? 6f : 4f);
                     break;
+                case RunEventKind.Stumble:
+                    Haptics.Light();
+                    Rig()?.Kick(3f);
+                    break;
                 case RunEventKind.ShieldSave:
                     ui.Hud.Toast(Loc.T("hud.shield.saved"), 1.1f);
                     Haptics.Heavy();

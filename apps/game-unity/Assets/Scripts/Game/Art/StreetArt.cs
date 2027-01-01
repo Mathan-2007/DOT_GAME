@@ -257,13 +257,34 @@ namespace DotBoard.Game.Art
         /// <summary>Street tram with a steel ramp in front (glowing stripes on the deck): run up the ramp and ride on the roof.
         /// z 0..rampLen = ramp (rises to the roof height), then the tram body to rampLen + len.
         /// The roof is flat at RunSession.RoofHeight so the runner's feet sit exactly on it.</summary>
-        public static GameObject Train(Transform parent, GameConfig cfg)
+        /// <param name="withRamp">false = a tram driving toward the runner: no ramp (it starts at z 0), bright headlights.</param>
+        public static GameObject Train(Transform parent, GameConfig cfg, bool withRamp = true)
         {
             var tr = cfg.trains ?? new TrainsCfg();
-            float ramp = (float)tr.rampLen, len = (float)tr.len, roof = (float)DotBoard.Runner.RunSession.RoofHeight;
+            float len = (float)tr.len, roof = (float)DotBoard.Runner.RunSession.RoofHeight;
+            float ramp = withRamp ? (float)tr.rampLen : 0f;
             float z0 = ramp, zc = ramp + len / 2;
             var k = new MeshKit();
 
+            if (withRamp) RampParts(k, ramp, roof);
+
+            // body: teal and cream tram, lit window band, rounded-ish nose, bogies
+            TramBody(k, z0, zc, len, roof);
+            var g = k.Bake(withRamp ? "Train" : "TramMoving", parent);
+            if (withRamp) Quad(g.transform, "RampGlow", new Vector3(0, 1.0f, 0.4f), new Vector3(2.6f, 1.4f, 1), Tint(P.glowSoft, new Color(1f, 0.55f, 0.15f, 0.3f)));
+            else
+            {
+                // headlights you can see from far away, and a warm glow on the road in front of it
+                foreach (float x in new[] { -0.75f, 0.75f })
+                    Quad(g.transform, "Headlight", new Vector3(x, 0.75f, -0.08f), new Vector3(1.1f, 1.1f, 1), Tint(P.glowSoft, new Color(1f, 0.95f, 0.75f, 0.85f)));
+                var beam = Quad(g.transform, "Beam", new Vector3(0, 0.02f, -3.5f), new Vector3(2.4f, 7f, 1), Tint(P.glowSoft, new Color(1f, 0.9f, 0.6f, 0.22f)), false);
+                beam.localRotation = Quaternion.Euler(90, 0, 0); // lying on the road
+            }
+            return g;
+        }
+
+        static void RampParts(MeshKit k, float ramp, float roof)
+        {
             // ramp: a sloped steel deck with side rails, struts and glowing "up" arrows
             float slope = Mathf.Atan2(roof, ramp) * Mathf.Rad2Deg, deck = Mathf.Sqrt(ramp * ramp + roof * roof);
             k.Box(new Vector3(0, roof / 2 - 0.06f, ramp / 2), new Vector3(2.0f, 0.12f, deck), P.rampDeck, new Vector3(-slope, 0, 0));
@@ -282,8 +303,10 @@ namespace DotBoard.Game.Art
                 k.Box(new Vector3(0, h, zz), new Vector3(1.7f, 0.03f, 0.22f), P.chevron, new Vector3(-slope, 0, 0));
             }
             k.Box(new Vector3(0, 0.008f, -0.35f), new Vector3(2.0f, 0.012f, 0.22f), P.chevron);                                // glowing foot line
+        }
 
-            // body: teal and cream tram, lit window band, rounded-ish nose, bogies
+        static void TramBody(MeshKit k, float z0, float zc, float len, float roof)
+        {
             k.Box(new Vector3(0, 0.35f + (roof - 0.35f) / 2, zc), new Vector3(2.2f, roof - 0.35f, len), P.tramBody);
             k.Box(new Vector3(0, 1.0f, zc), new Vector3(2.22f, 0.5f, len - 0.1f), P.tramCream);                                 // cream waist band
             k.Box(new Vector3(0, 2.05f, zc), new Vector3(2.24f, 0.75f, len - 0.6f), P.windowGlow);                              // window band
@@ -301,9 +324,6 @@ namespace DotBoard.Game.Art
                         k.Cylinder(new Vector3(x, 0.3f, zz + dz), new Vector3(0.6f, 0.12f, 0.6f), P.tire, new Vector3(0, 0, 90));
             }
             foreach (float x in new[] { -0.8f, 0.8f }) k.Box(new Vector3(x, 0.9f, z0 + len - 0.02f), new Vector3(0.22f, 0.3f, 0.05f), P.tailLight);
-            var g = k.Bake("Train", parent);
-            Quad(g.transform, "RampGlow", new Vector3(0, 1.0f, 0.4f), new Vector3(2.6f, 1.4f, 1), Tint(P.glowSoft, new Color(1f, 0.55f, 0.15f, 0.3f)));
-            return g;
         }
 
         // ------------------------------------------------------------------ pickups

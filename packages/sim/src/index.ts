@@ -45,6 +45,32 @@ export interface PowerupsConfig {
   trailSpacing: number;
 }
 
+/**
+ * Moving vehicles, safe jetpack landings and weaving coin rows (v4+).
+ * Vehicle speeds are in m/s along the road: trams drive TOWARD the runner, trucks drive AWAY (slower than
+ * the runner, who overtakes them). A moving vehicle's row z is where the runner meets its near face.
+ */
+export interface MotionConfig {
+  /** share of trams that drive toward the runner (no ramp: dodge them, or use spring shoes / jetpack) */
+  tramMove: number;
+  /** oncoming tram speed: tramSpeed + up to tramJitter (m/s) */
+  tramSpeed: number;
+  tramJitter: number;
+  /** share of trucks that drive away from the runner */
+  truckMove: number;
+  /** truck speed: truckSpeed + up to truckJitter (m/s), never more than 30% of the runner's speed */
+  truckSpeed: number;
+  truckJitter: number;
+  /** seconds of empty road (every lane) where a jetpack flight ends: from 0.5 s before to this long after */
+  landClear: number;
+  /** 1 = a shawarma waits at the end of every jetpack's sky trail */
+  jetShawarma: number;
+  /** chance a coin row weaves across the lanes (middle, left, middle, right, middle ...) */
+  weave: number;
+  /** seconds between the coins of a weave (time to change lane) */
+  weaveGap: number;
+}
+
 export interface GameConfig {
   version: number;
   lanes: 3;
@@ -67,6 +93,8 @@ export interface GameConfig {
   trains?: TrainsConfig;
   /** v3+: missing = no power-ups */
   powerups?: PowerupsConfig;
+  /** v4+: missing = every vehicle parked, no landing strips, no weaves (v3 tracks stay exact) */
+  motion?: MotionConfig;
 }
 
 /** The first tuning (version 1): fast early rise, then nearly flat. Kept so old runs still validate. */
@@ -133,27 +161,58 @@ export const POWERUPS_DEFAULT: PowerupsConfig = {
   trailSpacing: 3.2,
 };
 
-/** Version 3 = version 2 + ramped trams to ride on + power-ups (jetpack, spring shoes, magnet, shield). */
-export const DEFAULT_CONFIG: GameConfig = {
+/** Version 3 = version 2 + ramped trams to ride on + power-ups (jetpack, spring shoes, magnet, shield). Kept so old runs still validate. */
+export const LEGACY_CONFIG_V3: GameConfig = {
   ...LEGACY_CONFIG_V2,
   version: 3,
   trains: { ...TRAINS_DEFAULT },
   powerups: { ...POWERUPS_DEFAULT },
 };
 
-/** Add the v3 sections an older config lacks (used when a saved config is carried forward). */
+/** = the "Very easy" road level's vehicle numbers (the admin panel's levels scale tramMove, tramSpeed, truckMove, weave). */
+export const MOTION_DEFAULT: MotionConfig = {
+  tramMove: 0.3,
+  tramSpeed: 5,
+  tramJitter: 4,
+  truckMove: 0.35,
+  truckSpeed: 3,
+  truckJitter: 3,
+  landClear: 2.4,
+  jetShawarma: 1,
+  weave: 0.14,
+  weaveGap: 0.34,
+};
+
+/** Version 4 = version 3 + moving trams and trucks, a safe landing strip and a shawarma at the end of every
+ * jetpack flight, and coin rows that weave across the lanes. */
+export const DEFAULT_CONFIG: GameConfig = {
+  ...LEGACY_CONFIG_V3,
+  version: 4,
+  motion: { ...MOTION_DEFAULT },
+};
+
+/** Add the v3 / v4 sections an older config lacks (used when a saved config is carried forward). */
 export function upgradeConfig(c: GameConfig): GameConfig {
   const out: GameConfig = JSON.parse(JSON.stringify(c));
   if (!out.trains) out.trains = { ...TRAINS_DEFAULT };
   if (!out.powerups) out.powerups = { ...POWERUPS_DEFAULT };
+  if (!out.motion) out.motion = { ...MOTION_DEFAULT };
   return out;
 }
 
-/** The same config without trams and power-ups (for app versions that do not know them). */
+/** The same config without trams, power-ups and moving vehicles (for app versions before 1.0.15). */
 export function stripFeatures(c: GameConfig): GameConfig {
   const out: GameConfig = JSON.parse(JSON.stringify(c));
   delete out.trains;
   delete out.powerups;
+  delete out.motion;
+  return out;
+}
+
+/** The same config without moving vehicles / landing strips / weaves (for app 1.0.15: trams + power-ups only). */
+export function stripMotion(c: GameConfig): GameConfig {
+  const out: GameConfig = JSON.parse(JSON.stringify(c));
+  delete out.motion;
   return out;
 }
 
@@ -218,11 +277,18 @@ export function timeAtDist(z: number, c: GameConfig = DEFAULT_CONFIG): number {
 export interface Row {
   z: number;
   lanes: (ObstacleKind | null)[];
+  /** v4+, only on rows with a moving vehicle: speed per lane (m/s, + = toward the runner, - = away, 0 = parked) */
+  speeds?: number[];
 }
 export interface Item {
   i: number;
+  /** where the runner meets it (for a moving item: where it is at that moment) */
   z: number;
   lane: number;
+  /** v4+: moves with a vehicle at this speed (m/s, + = toward the runner). World z at time t = z + u (timeAtDist(z) - t) */
+  u?: number;
+  /** v4+: floats at jetpack height (the shawarma at the end of a flight) */
+  sky?: boolean;
 }
 export interface PowerItem extends Item {
   kind: PowerKind;
@@ -238,10 +304,64 @@ export function obstacleLength(k: ObstacleKind | null, c: GameConfig): number {
   return 0.4;
 }
 
-/** Longest obstacle in this config (for despawn / collision look-behind). */
+/** Longest obstacle in this config (for despawn / collision look-behind). A truck driving away is passed
+ * more slowly, so it reaches up to 1.5 times its length along the road (it never drives at over 30% of the runner's speed). */
 export function longestObstacle(c: GameConfig): number {
-  return c.trains ? Math.max(c.density.truckLen, c.trains.rampLen + c.trains.len) : c.density.truckLen;
+  const base = c.trains ? Math.max(c.density.truckLen, c.trains.rampLen + c.trains.len) : c.density.truckLen;
+  return c.motion ? Math.max(base, 2 * c.density.truckLen) : base;
 }
+
+/** How far the app first shows a row ahead of the runner (TrackWindow.Ahead + RowLead, m). */
+export const VEHICLE_VIEW = 180;
+/** How far ahead of the runner the app first shows an oncoming tram (m; beyond = not drawn). */
+export const ONCOMING_VIEW = 160;
+
+/** Body length of a vehicle (a moving tram has no ramp). */
+export function vehicleLen(k: ObstacleKind, c: GameConfig): number {
+  return k === 'train' && c.trains ? c.trains.len : c.density.truckLen;
+}
+
+/**
+ * When the runner's centre meets a point that is at road position `zAtTm` at time `tm` and moves toward the
+ * runner at `u` m/s (negative = away). Solves distAt(t) + u t = zAtTm + u tm (increasing while speed + u > 0).
+ * Fixed-step bisection so the C# port gets the same bits.
+ */
+export function meetTime(zAtTm: number, u: number, tm: number, c: GameConfig): number {
+  const target = zAtTm + u * tm;
+  let lo = 0;
+  let hi = tm + 1;
+  while (distAt(hi, c) + u * hi < target) hi *= 2;
+  for (let i = 0; i < 64; i++) {
+    const mid = (lo + hi) / 2;
+    if (distAt(mid, c) + u * mid < target) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/** How far past its row's z the runner is still alongside this lane's obstacle (m). */
+export function vehicleReach(row: Row, lane: number, c: GameConfig): number {
+  const k = row.lanes[lane];
+  const u = row.speeds ? row.speeds[lane] : 0;
+  if (!k) return 0;
+  if (!u) return obstacleLength(k, c);
+  return distAt(meetTime(row.z + vehicleLen(k, c), u, timeAtDist(row.z, c), c), c) - row.z;
+}
+
+/** Seconds (at most) an oncoming tram is on screen before the runner meets it: it is drawn once it is
+ * ONCOMING_VIEW ahead; a slower start speed makes the time longer, so this never falls short. */
+export function oncomingLead(t: number, sp: number, u: number, c: GameConfig): number {
+  const s0 = speedAt(Math.max(0, t - ONCOMING_VIEW / (sp + u)), c);
+  return ONCOMING_VIEW / (s0 + u);
+}
+
+/** Coin patterns of a weave row (lane per coin). */
+export const WEAVES = [
+  [1, 0, 1, 2, 1],
+  [1, 2, 1, 0, 1],
+  [0, 1, 2, 1, 0],
+  [2, 1, 0, 1, 2],
+];
 
 export class Level {
   readonly rows: Row[] = [];
@@ -256,6 +376,13 @@ export class Level {
   private z: number;
   private nextShawT: number;
   private nextPowT: number;
+  /** v4: a lane is kept clear up to here (an oncoming tram drives through it before the runner gets there) */
+  private laneBlock = [-Infinity, -Infinity, -Infinity];
+  /** v4: the jetpack's landing strip [zoneA, zoneB): no obstacles in any lane */
+  private zoneA = Infinity;
+  private zoneB = -Infinity;
+  /** v4: the shawarma at the end of the current flight, added once the track reaches it (keeps the list sorted) */
+  private jet: { z: number; lane: number } | null = null;
 
   constructor(readonly seed: number, readonly cfg: GameConfig = DEFAULT_CONFIG) {
     this.r = rng(seed);
@@ -280,10 +407,22 @@ export class Level {
 
   private step() {
     const c = this.cfg;
+    const m = c.motion;
     const Z = this.z;
     const t = timeAtDist(Z, c);
     const d = difficulty(t, c);
     const sp = speedAt(t, c);
+    if (m) {
+      this.flushJet(Z);
+      if (Z >= this.zoneA && Z < this.zoneB) {
+        this.z = this.zoneB; // the jetpack's landing strip: empty road in every lane
+        return;
+      }
+      if (t >= 6 && this.laneBlock[0] <= Z && this.laneBlock[1] <= Z && this.laneBlock[2] <= Z && this.r2() < m.weave) {
+        this.weave(Z, sp, m);
+        return;
+      }
+    }
     const lanes: (ObstacleKind | null)[] = [null, null, null];
 
     if (this.r() < c.density.twoLaneBase + c.density.twoLaneGain * d) {
@@ -293,13 +432,16 @@ export class Level {
     } else {
       lanes[Math.floor(this.r() * 3)] = this.pick();
     }
-    this.rows.push({ z: Z, lanes });
+    const speeds = m ? this.move(lanes, Z, t, sp, m) : null;
+    this.rows.push(speeds ? { z: Z, lanes, speeds } : { z: Z, lanes });
 
-    const free = [0, 1, 2].filter((i) => lanes[i] === null);
+    const free = [0, 1, 2].filter((i) => lanes[i] === null && this.laneBlock[i] <= Z);
     let taken = -1; // lane used by this row's shawarma or coin line
     if (t >= this.nextShawT && this.shawarmas.length < c.shawarma.max && free.length) {
       const lane = free[Math.floor(this.r() * free.length)];
-      this.shawarmas.push({ i: this.shawarmas.length, z: Z + sp * c.shawarma.leadFraction, lane });
+      const sz = Z + sp * c.shawarma.leadFraction;
+      this.flushJet(sz);
+      this.shawarmas.push({ i: this.shawarmas.length, z: sz, lane });
       this.nextShawT = t + c.shawarma.gapBase + c.shawarma.gapPerShawarma * this.shawarmas.length;
       taken = lane;
     } else if (free.length && this.r() < c.coins.chance) {
@@ -316,8 +458,14 @@ export class Level {
       const trainLanes = [0, 1, 2].filter((i) => lanes[i] === 'train');
       if (trainLanes.length && this.r2() < tr.coinChance) {
         const lane = trainLanes[Math.floor(this.r2() * trainLanes.length)];
+        const u = speeds ? speeds[lane] : 0;
         for (let j = 0; j < c.coins.perRow; j++) {
-          this.coins.push({ i: this.coins.length, z: Z + tr.rampLen + 1.5 + j * c.coins.spacing, lane });
+          if (!u) this.coins.push({ i: this.coins.length, z: Z + tr.rampLen + 1.5 + j * c.coins.spacing, lane });
+          else {
+            // on a moving tram's roof: they ride along with it (no ramp on a moving tram)
+            const mz = distAt(meetTime(Z + 1.5 + j * c.coins.spacing, u, t, c), c);
+            this.coins.push({ i: this.coins.length, z: mz, lane, u });
+          }
         }
       }
     }
@@ -350,13 +498,95 @@ export class Level {
           }
           // never a second power-up before this flight (and its trail) is over
           this.nextPowT = Math.max(this.nextPowT, tp + pw.jetpackS + 2);
+          if (m) {
+            // land on empty road, with time to see what comes next; a shawarma waits at the end of the trail
+            const tEnd = tp + pw.jetpackS;
+            this.zoneA = distAt(tEnd - 0.5, c);
+            this.zoneB = distAt(tEnd + m.landClear, c);
+            if (m.jetShawarma > 0) this.jet = { z: distAt(tEnd - 0.4, c), lane: al };
+          }
         }
       }
     }
 
     let adv = sp * (c.density.rowGapBase - c.density.rowGapGain * d) + (lanes.includes('truck') ? c.density.truckExtra : 0);
     if (tr && lanes.includes('train')) adv = Math.max(adv + c.density.truckExtra, tr.rampLen + tr.len + 4);
+    if (speeds) for (let l = 0; l < 3; l++) if (speeds[l] !== 0) adv = Math.max(adv, this.reach(lanes[l]!, speeds[l], Z, t) + 4);
     this.z += adv;
+  }
+
+  /** v4: which vehicles of this row move (null = none). Also keeps lanes clear for oncoming trams and the landing strip. */
+  private move(lanes: (ObstacleKind | null)[], Z: number, t: number, sp: number, m: MotionConfig): number[] | null {
+    const c = this.cfg;
+    for (let l = 0; l < 3; l++) if (this.laneBlock[l] > Z) lanes[l] = null; // an oncoming tram drives through here
+    let speeds: number[] | null = null;
+    const tv = timeAtDist(Math.max(0, Z - VEHICLE_VIEW), c); // when the app first shows this row
+    if (t >= 10) {
+      for (let l = 0; l < 3; l++) {
+        const k = lanes[l];
+        let u = 0;
+        if (k === 'train' && this.r2() < m.tramMove) u = m.tramSpeed + this.r2() * m.tramJitter;
+        else if (k === 'truck' && this.r2() < m.truckMove) {
+          u = -Math.min(m.truckSpeed + this.r2() * m.truckJitter, 0.3 * sp);
+          if (!this.clearBehind(l, Z + u * (t - tv))) u = 0; // it would drive through something already on the road
+        }
+        if (u !== 0) {
+          if (!speeds) speeds = [0, 0, 0];
+          speeds[l] = u;
+        }
+      }
+    }
+    if (Z < this.zoneA) {
+      for (let l = 0; l < 3; l++) {
+        const k = lanes[l];
+        if (!k) continue;
+        if (Z > this.zoneA - 2.4) lanes[l] = null; // right at the landing strip: nothing at all
+        else if ((k === 'truck' || k === 'train') && Z + this.reach(k, speeds ? speeds[l] : 0, Z, t) > this.zoneA - 2) lanes[l] = 'bar'; // nothing long reaches into it
+        else continue;
+        if (speeds) speeds[l] = 0;
+      }
+    }
+    if (speeds && speeds[0] === 0 && speeds[1] === 0 && speeds[2] === 0) speeds = null;
+    if (speeds) {
+      for (let l = 0; l < 3; l++) {
+        if (speeds[l] > 0) this.laneBlock[l] = Z + speeds[l] * oncomingLead(t, sp, speeds[l], c) + vehicleLen('train', c) + 2;
+      }
+    }
+    return speeds;
+  }
+
+  private reach(k: ObstacleKind, u: number, Z: number, t: number): number {
+    const c = this.cfg;
+    if (u === 0) return obstacleLength(k, c);
+    return distAt(meetTime(Z + vehicleLen(k, c), u, t, c), c) - Z;
+  }
+
+  /** Nothing in lane l from road position zFrom up to the end of the track so far. */
+  private clearBehind(l: number, zFrom: number): boolean {
+    const lo = zFrom - 1;
+    const longest = longestObstacle(this.cfg);
+    for (let k = this.rows.length - 1; k >= 0 && this.rows[k].z + longest >= lo; k--) if (this.rows[k].lanes[l] !== null) return false;
+    for (let k = this.coins.length - 1; k >= 0 && this.coins[k].z >= lo - 15; k--) if (this.coins[k].lane === l && this.coins[k].z >= lo) return false;
+    for (let k = this.shawarmas.length - 1; k >= 0 && this.shawarmas[k].z >= lo - 15; k--) if (this.shawarmas[k].lane === l && this.shawarmas[k].z >= lo) return false;
+    for (let k = this.powers.length - 1; k >= 0 && this.powers[k].z >= lo - 15; k--) if (this.powers[k].lane === l && this.powers[k].z >= lo) return false;
+    return true;
+  }
+
+  /** A row of coins that weaves across the lanes (no obstacles). */
+  private weave(Z: number, sp: number, m: MotionConfig) {
+    const c = this.cfg;
+    const p = WEAVES[Math.floor(this.r2() * WEAVES.length)];
+    const dz = Math.max(c.coins.spacing, sp * m.weaveGap);
+    for (let j = 0; j < p.length; j++) this.coins.push({ i: this.coins.length, z: Z + 3 + j * dz, lane: p[j] });
+    this.z = Z + 3 + (p.length - 1) * dz + sp * 0.8;
+  }
+
+  /** Add the flight's end shawarma once the track reaches it (the list stays sorted by z). */
+  private flushJet(limit: number) {
+    if (this.jet && this.jet.z <= limit) {
+      this.shawarmas.push({ i: this.shawarmas.length, z: this.jet.z, lane: this.jet.lane, sky: true });
+      this.jet = null;
+    }
   }
 }
 

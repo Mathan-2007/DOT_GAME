@@ -34,19 +34,31 @@ play. Rare golden shawarmas = score. Coins = weekly ranking.
   Road levels (owner, 2027-01-01): Very easy (= the old Normal), Medium (= the old Hard), Hard,
   Very hard (both new, much tougher). The old Very easy / Easy are gone. Each level is harder
   than the one before in every road number (`LEVEL_VALUES` in apps/admin/src/pages/Settings.tsx,
-  mirrored in PowerUpTests.Preset).
-  Built-in configs v1 (`LEGACY_CONFIG_V1`) and v2 (`LEGACY_CONFIG_V2`) are kept so old runs still validate.
+  mirrored in PowerUpTests.Preset), including moving vehicles (more trams coming at you, faster,
+  more trucks driving away, fewer weave rows). `MOTION_DEFAULT` = the Very easy vehicle numbers.
+  Built-in configs v1, v2, v3 (`LEGACY_CONFIG_V1..V3`) are kept so old runs still validate.
 - Trams + power-ups (config v3 sections `trains` / `powerups`; app 1.0.15+):
-  ramped street trams (run up the ramp, ride the roof, fall off the end; hitting the side = crash),
+  ramped street trams (run up the ramp, ride the roof, fall off the end),
   and power-ups on the road: Jetpack (fly above everything, collect the sky coin trail), Spring
   shoes (high jump over bar signs, onto truck / tram roofs), Coin magnet (coins of every lane),
-  Shield (absorbs one crash). They help with dodging and coins, never add shawarmas by themselves.
+  Shield (absorbs one crash). They help with dodging and coins; the only shawarma they bring is
+  the one waiting at the end of every jetpack flight (owner, 2027-01-01; `motion.jetShawarma`).
   The server checks them too: power-up pickups are validated like shawarmas, a coin from another
   lane only counts inside a magnet window, sky coins only inside a jetpack window.
   Apps send `x-game-features: powerups` on every request; apps that do not get the same config
   without trams / power-ups, stored on the run as the NEGATIVE version (-31 = v31 stripped), so
   old phones still build the exact track the server validates. A saved config from before v3 is
   carried forward once with the new sections (`ConfigService.current`).
+- Moving vehicles (config v4 section `motion`; app 1.0.16+, header `x-game-features: powerups,moving`):
+  trams drive toward the runner (no ramp, headlights, horn), trucks drive away (slower than the
+  runner); a jetpack flight ends over an empty landing strip with a shawarma at the end of its sky
+  trail; weave rows of coins (middle, left, middle, right, middle). A moving row's z is where the
+  runner MEETS it; world z at time t = z + u (timeAtDist(z) - t) (coins on a moving roof carry `u`),
+  so the validator is unchanged. App 1.0.15 (`powerups` only) gets the config without `motion`,
+  stored as version + 1000000 (`MOTIONLESS`). Vehicles have their real shape (low cab, tall cargo
+  box); a jump that only just reaches a top climbs onto it; changing lane into a vehicle's side
+  bounces you back (a stumble), head-on is still a crash. The runner's forward position is always
+  the server's distance curve (never pushed by a vehicle).
 - The score voucher is made by the server right after the first run that scores; it is valid
   12 h from then. A better later run raises it; the expiry never moves (30 now, 25 an hour
   later -> still 30, 11 h left). Given/expired vouchers never change. No "lock" button.

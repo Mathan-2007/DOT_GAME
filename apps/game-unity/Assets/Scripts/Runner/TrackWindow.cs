@@ -1,8 +1,9 @@
 // Decides which rows, coins and shawarmas of the Level are "live" around the runner.
 // Pure C# (no UnityEngine) so it can be tested over whole runs outside the editor.
 //
-// Every Advance(z): Level.Ensure(z + Ahead), spawn everything with item.z <= z + Ahead,
-// despawn everything that is more than Behind metres behind the runner.
+// Every Advance(z): Level.Ensure(z + Ahead + RowLead), spawn everything with item.z <= z + Ahead
+// (rows RowLead further when vehicles move: a truck driving away is seen before the runner reaches
+// the point where it meets it), despawn everything that is more than Behind metres behind the runner.
 // The Level lists are append-only and sorted by z, so live items are always a contiguous
 // index range [tail, head): the view can keep them in fixed ring buffers (no allocation).
 using DotBoard.Sim;
@@ -34,8 +35,9 @@ namespace DotBoard.Runner
     {
         public const int Chunks = 20;          // road chunks (README: pool 20)
         public const double ChunkLength = 10;  // m -> 200 m of road
-        public const int Rows = 16;            // live rows (ring size)
+        public const int Rows = 24;            // live rows (ring size)
         public const int Low = 24, Bar = 24, Truck = 16, Train = 12;
+        public const int Tram = 8;             // moving trams (no ramp)
         public const int Coins = 64;           // live coins (ring size)
         public const int Shawarmas = 4;        // live shawarmas (ring size)
         public const int Powers = 4;           // live power-ups (ring size)
@@ -46,6 +48,7 @@ namespace DotBoard.Runner
     {
         public const double Ahead = 120;   // README: Level.Ensure(distance + 120)
         public const double Behind = 15;   // keep things briefly after passing (camera sits behind)
+        public const double RowLead = 60;  // rows show this much earlier when vehicles move (config v4)
 
         public Level Level { get; }
         readonly GameConfig cfg;
@@ -70,14 +73,14 @@ namespace DotBoard.Runner
 
         public void Advance(double z)
         {
-            double ahead = z + Ahead, behind = z - Behind;
-            Level.Ensure(ahead);
+            double ahead = z + Ahead, behind = z - Behind, rowAhead = ahead + (cfg.motion != null ? RowLead : 0);
+            Level.Ensure(ahead + RowLead);
 
             var rows = Level.Rows;
             // A row's obstacles end at most LongestObstacle past its z (trams, else trucks).
             double longest = cfg.LongestObstacle;
             while (rowTail < rowHead && rows[rowTail].z + longest < behind) view.DespawnRow(rowTail++);
-            while (rowHead < rows.Count && rows[rowHead].z <= ahead) { var r = rows[rowHead]; view.SpawnRow(rowHead++, r); }
+            while (rowHead < rows.Count && rows[rowHead].z <= rowAhead) { var r = rows[rowHead]; view.SpawnRow(rowHead++, r); }
 
             var coins = Level.Coins;
             while (coinTail < coinHead && coins[coinTail].z < behind) view.DespawnCoin(coinTail++);
